@@ -31,8 +31,12 @@ final class ClipplicTestRunner {
         }
     }
 
+    private var isolatedStorageFolders: [String] = []
+
     func createIsolatedStorage() -> StorageService {
-        StorageService(folderName: "clipplic_test_\(UUID().uuidString)", fileName: "test_history.json")
+        let folderName = "clipplic_test_\(UUID().uuidString)"
+        isolatedStorageFolders.append(folderName)
+        return StorageService(folderName: folderName, fileName: "test_history.json")
     }
 
     func runAll() async {
@@ -55,6 +59,11 @@ final class ClipplicTestRunner {
 
         // Cleanup
         try? FileManager.default.removeItem(at: testDirectoryURL)
+        if let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            for folderName in isolatedStorageFolders {
+                try? FileManager.default.removeItem(at: appSupport.appendingPathComponent(folderName, isDirectory: true))
+            }
+        }
     }
 
     // MARK: - 1. Unit Tests
