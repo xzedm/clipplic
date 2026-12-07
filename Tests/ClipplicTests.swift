@@ -49,6 +49,7 @@ final class ClipplicTestRunner {
         await runPerformanceTests()
         await runScreenshotWatcherTests()
         runHUDTests()
+        runFeatureTests()
 
         print("\n=======================================================")
         print("📊 SUMMARY: \(passed) passed, \(failed) failed")
@@ -440,6 +441,110 @@ final class ClipplicTestRunner {
         prefs.hudBackgroundStyle = .solid
         assert(UserDefaults.standard.string(forKey: "clipplic_hud_background_style") == "solid", "Background style: saved when changed")
         prefs.hudBackgroundStyle = original
+        print("")
+    }
+
+    // MARK: - 6. Features
+    func runFeatureTests() {
+        print("✨ 6. FEATURES")
+        print("---------------------------------------------")
+
+        // Search filters
+        let q = SearchQuery.parse("app:\"Google Chrome\" notes date:today is:pinned foo:bar")
+        assert(q.app == "Google Chrome" && q.date == .today && q.pinnedOnly && q.text == "notes foo:bar",
+               "Search: parses app:, date:, is:pinned and keeps other words as text (got \(q))")
+        let now = Date()
+        let chromeToday = ClipboardItem(textContent: "meeting notes", createdAt: now, isPinned: true, sourceAppName: "Google Chrome")
+        let safariOld = ClipboardItem(textContent: "meeting notes", createdAt: now.addingTimeInterval(-3 * 86400), sourceAppName: "Safari")
+        let appQuery = SearchQuery.parse("app:safari notes")
+        assert(appQuery.matches(safariOld, now: now) && !appQuery.matches(chromeToday, now: now), "Search: app: filter")
+        let dateQuery = SearchQuery.parse("date:today")
+        assert(dateQuery.matches(chromeToday, now: now) && !dateQuery.matches(safariOld, now: now), "Search: date:today filter")
+        assert(SearchQuery.parse("date:week").matches(safariOld, now: now), "Search: date:week includes 3 days ago")
+        assert(SearchQuery.parse("is:pinned").matches(chromeToday, now: now) && !SearchQuery.parse("is:pinned").matches(safariOld, now: now), "Search: is:pinned")
+
+        // Colours
+        assert(ParsedColor.parse("#fff")?.hexString == "#FFFFFF", "Colour: #fff")
+        assert(ParsedColor.parse("  #FF5733 ")?.rgbString == "rgb(255, 87, 51)", "Colour: #FF5733")
+        assert(ParsedColor.parse("#ff573380")?.alpha ?? 0 > 0.49, "Colour: #RRGGBBAA alpha")
+        assert(ParsedColor.parse("rgb(255, 87, 51)")?.hexString == "#FF5733", "Colour: rgb()")
+        assert(ParsedColor.parse("rgba(0,0,0,0.5)")?.alpha == 0.5, "Colour: rgba()")
+        assert(ParsedColor.parse("#ggg") == nil && ParsedColor.parse("hello") == nil && ParsedColor.parse("#12345") == nil
+               && ParsedColor.parse("rgb(300, 0, 0)") == nil, "Colour: rejects non-colours")
+
+        // Snippets
+        let fixedDate = Date(timeIntervalSince1970: 1_800_000_000)
+        let expanded = SnippetExpander.expand("Hi {clipboard}, {date}", now: fixedDate, clipboard: "Sam")
+        assert(expanded == "Hi Sam, " + fixedDate.formatted(date: .abbreviated, time: .omitted), "Snippet: placeholders expand (got \(expanded))")
+        assert(SnippetExpander.expand("plain {unknown}", clipboard: "") == "plain {unknown}", "Snippet: unknown placeholders stay")
+
+        let snippetFolder = "clipplic_test_\(UUID().uuidString)"
+        isolatedStorageFolders.append(snippetFolder)
+        let store = SnippetStore(folderName: snippetFolder)
+        let address = store.add(title: "Home address", keyword: "addr", text: "1 Infinite Loop")
+        _ = store.add(title: "Signature", keyword: "sig", text: "Best, Sam (addr below)")
+        assert(store.matching("addr").first?.id == address.id && store.matching("addr").count == 2, "Snippet: exact keyword match comes first")
+        var edited = address
+        edited.text = "2 Apple Park Way"
+        store.update(edited)
+        let reloaded = SnippetStore(folderName: snippetFolder)
+        assert(reloaded.snippets.count == 2 && reloaded.snippet(id: address.id)?.text == "2 Apple Park Way", "Snippet: saved to disk and reloaded")
+        reloaded.delete(id: address.id)
+        assert(SnippetStore(folderName: snippetFolder).snippets.count == 1, "Snippet: delete persists")
+        let display = ClipboardItem.displayItem(for: edited)
+        assert(display.isSnippet && display.previewTitle == "Home address", "Snippet: shown in the HUD with its title")
+        let fromHistory = store.add(from: ClipboardItem(textContent: "  First line\nsecond"))
+        assert(fromHistory?.title == "First line", "Snippet: Save as Snippet uses the first line as title")
+
+        // Link titles: which links may be opened
+        func fetchable(_ s: String) -> Bool { LinkMetadataStore.shouldFetch(URL(string: s)!) }
+        assert(fetchable("https://github.com/xzedm/clipplic") && fetchable("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), "Links: normal pages are fetched")
+        assert(!fetchable("http://localhost:3000") && !fetchable("http://192.168.1.10/admin") && !fetchable("http://intranet/wiki")
+               && !fetchable("https://printer.local"), "Links: local addresses are never opened")
+        assert(!fetchable("https://example.com/reset-password/abc") && !fetchable("https://example.com/x?token=abc")
+               && !fetchable("https://example.com/cb?code=123&state=xyz") && !fetchable("https://example.com/d?id=" + String(repeating: "a1", count: 20)),
+               "Links: one-time and sign-in links are never opened")
+        assert(!fetchable("ftp://example.com/file") && !fetchable("https://user:pw@example.com"), "Links: only plain http(s)")
+
+        // Auto-delete sensitive items
+        let prefs = PreferencesService.shared
+        let savedAuto = prefs.autoDeleteSensitive, savedLife = prefs.sensitiveLifetimeMinutes
+        let sensitiveManager = ClipboardManager(storage: createIsolatedStorage(), snippets: store)
+        let oldSecret = ClipboardItem(textContent: "hunter2", createdAt: now.addingTimeInterval(-10 * 60), isSensitive: true)
+        let pinnedSecret = ClipboardItem(textContent: "keep-me", createdAt: now.addingTimeInterval(-10 * 60), isPinned: true, isSensitive: true)
+        let freshSecret = ClipboardItem(textContent: "fresh", createdAt: now.addingTimeInterval(-60), isSensitive: true)
+        sensitiveManager.items = [freshSecret, pinnedSecret, oldSecret, ClipboardItem(textContent: "normal", createdAt: now.addingTimeInterval(-3600))]
+        prefs.sensitiveLifetimeMinutes = 5
+        prefs.autoDeleteSensitive = false
+        sensitiveManager.pruneSensitiveItems(now: now)
+        assert(sensitiveManager.items.count == 4, "Auto-delete: off keeps everything")
+        prefs.autoDeleteSensitive = true
+        sensitiveManager.pruneSensitiveItems(now: now)
+        let left = Set(sensitiveManager.items.compactMap(\.textContent))
+        assert(left == ["fresh", "keep-me", "normal"], "Auto-delete: removes old unpinned secrets only (left \(left.sorted()))")
+        prefs.autoDeleteSensitive = savedAuto
+        prefs.sensitiveLifetimeMinutes = savedLife
+
+        // Edit before paste › Save
+        let rich = ClipboardItem(contentType: .rtf, textContent: "Helo", rtfData: Data("{\\rtf1 Helo}".utf8))
+        sensitiveManager.items.insert(rich, at: 0)
+        sensitiveManager.updateText(of: rich, to: "Hello")
+        let updated = sensitiveManager.items.first { $0.id == rich.id }
+        assert(updated?.textContent == "Hello" && updated?.contentType == .text && updated?.rtfData == nil
+               && updated?.contentHash != rich.contentHash, "Edit: saving replaces text and drops formatting")
+
+        // Shortcuts actions never return secrets
+        let intentTexts = ClipplicIntentData.texts(matching: "", limit: 10, in: sensitiveManager.items)
+        assert(!intentTexts.contains("fresh") && !intentTexts.contains("keep-me") && intentTexts.first == "Hello", "Shortcuts: skip sensitive items (got \(intentTexts))")
+        assert(ClipplicIntentData.texts(matching: "", limit: 1, in: sensitiveManager.items).count == 1, "Shortcuts: respect the limit")
+
+        // Drag out
+        let textProvider = ItemDragProvider.provider(for: ClipboardItem(textContent: "drag me"), storage: sensitiveManager.storage)
+        assert(textProvider.registeredTypeIdentifiers.contains { $0.contains("plain-text") || $0.contains("utf8") }, "Drag: text items drag as text (\(textProvider.registeredTypeIdentifiers))")
+        let linkProvider = ItemDragProvider.provider(for: ClipboardItem(contentType: .url, textContent: "https://apple.com"), storage: sensitiveManager.storage)
+        assert(linkProvider.registeredTypeIdentifiers.contains("public.url"), "Drag: links drag as URLs")
+        let snippetProvider = ItemDragProvider.provider(for: ClipboardItem.displayItem(for: Snippet(title: "d", text: "{clipboard}!")), storage: sensitiveManager.storage)
+        assert(!snippetProvider.registeredTypeIdentifiers.isEmpty, "Drag: snippets drag as text")
         print("")
     }
 }
