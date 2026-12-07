@@ -43,6 +43,7 @@ final class ClipplicTestRunner {
         await runUnitTests()
         await runClipboardTests()
         await runPerformanceTests()
+        await runScreenshotWatcherTests()
 
         print("\n=======================================================")
         print("📊 SUMMARY: \(passed) passed, \(failed) failed")
@@ -348,6 +349,61 @@ final class ClipplicTestRunner {
 
         // Reset history limit back to default
         PreferencesService.shared.historyLimit = 500
+        print("")
+    }
+
+    // MARK: - 4. Screenshot Watcher
+    func runScreenshotWatcherTests() async {
+        print("📸 4. SCREENSHOT WATCHER")
+        print("---------------------------------------------")
+
+        let folder = testDirectoryURL.appendingPathComponent("screenshots", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        let image = NSImage(size: NSSize(width: 4, height: 4))
+        image.lockFocus()
+        NSColor.systemRed.setFill()
+        NSRect(x: 0, y: 0, width: 4, height: 4).fill()
+        image.unlockFocus()
+        let png = image.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }?
+            .representation(using: .png, properties: [:]) ?? Data()
+
+        let oldPath = folder.appendingPathComponent("Screenshot old.png").path
+        FileManager.default.createFile(atPath: oldPath, contents: png)
+        FileManager.default.createFile(atPath: folder.appendingPathComponent("notes.txt").path, contents: Data("x".utf8))
+
+        // Records which thread resolves the folder: the first folder access must not block the UI.
+        final class ThreadLog: @unchecked Sendable {
+            private let lock = NSLock()
+            private var calls: [Bool] = []
+            func record() { lock.withLock { calls.append(pthread_main_np() != 0) } }
+            var onMain: [Bool] { lock.withLock { calls } }
+        }
+        let log = ThreadLog()
+        let watcher = ScreenshotWatcher(folderProvider: {
+            log.record()
+            return folder
+        })
+
+        var started = false
+        var captured: [String] = []
+        watcher.onWatchingStarted = { started = true }
+        watcher.onScreenshotCaptured = { item, _ in captured.append(contentsOf: item.filePaths ?? []) }
+
+        watcher.start()
+        assert(!started, "Watcher: start() returns before the folder is listed")
+        for _ in 0..<200 where !started { try? await Task.sleep(for: .milliseconds(10)) }
+        assert(started, "Watcher: initial listing finishes and watching begins")
+        assert(!log.onMain.isEmpty && !log.onMain.contains(true), "Watcher: screenshot folder is resolved and listed off the main thread")
+
+        let newPath = folder.appendingPathComponent("Screenshot new.png").path
+        FileManager.default.createFile(atPath: newPath, contents: png)
+        for _ in 0..<300 where captured.isEmpty { try? await Task.sleep(for: .milliseconds(10)) }
+        // Give any wrongly re-imported old file time to show up too.
+        try? await Task.sleep(for: .milliseconds(500))
+        assert(captured == [newPath], "Watcher: imports the new screenshot only, never files already in the folder (got \(captured.map { ($0 as NSString).lastPathComponent }))")
+
+        watcher.stop()
         print("")
     }
 }
