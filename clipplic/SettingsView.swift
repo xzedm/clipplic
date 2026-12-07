@@ -10,7 +10,11 @@ struct SettingsView: View {
     @State private var prefs = PreferencesService.shared
     @State private var updater = UpdaterService.shared
     @Environment(ClipboardManager.self) private var manager
-    @State private var selectedTab: SettingsTab = .general
+    @State private var router = SettingsRouter.shared
+    private var selectedTab: SettingsTab {
+        get { router.tab }
+        nonmutating set { router.tab = newValue }
+    }
     @State private var newCustomBundleId: String = ""
     @State private var showingCustomAppField: Bool = false
     @State private var imageCacheSize: Int64 = 0
@@ -19,6 +23,7 @@ struct SettingsView: View {
     enum SettingsTab: String, CaseIterable, Identifiable {
         case general = "General"
         case privacy = "Privacy"
+        case snippets = "Snippets"
         case storage = "Storage"
 
         var id: String { rawValue }
@@ -29,6 +34,8 @@ struct SettingsView: View {
                 return "gearshape"
             case .privacy:
                 return "hand.raised.fill"
+            case .snippets:
+                return "text.badge.star"
             case .storage:
                 return "internaldrive"
             }
@@ -73,6 +80,8 @@ struct SettingsView: View {
                         generalTabContent
                     case .privacy:
                         privacyTabContent
+                    case .snippets:
+                        SnippetsSettingsView()
                     case .storage:
                         storageTabContent
                     }

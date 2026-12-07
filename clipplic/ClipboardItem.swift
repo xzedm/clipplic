@@ -31,6 +31,8 @@ public struct ClipboardItem: Identifiable, Codable, Equatable, Hashable, Sendabl
     public let sourceAppName: String?
     public let sourceAppBundleID: String?
     public let contentHash: String
+    /// Title shown instead of the text's first line (used for snippets).
+    public var displayTitle: String? = nil
 
     public init(
         id: UUID = UUID(),
@@ -83,6 +85,9 @@ public struct ClipboardItem: Identifiable, Codable, Equatable, Hashable, Sendabl
     public var previewTitle: String {
         if isSensitive {
             return "•••••••••••• (Sensitive / Password)"
+        }
+        if let displayTitle, !displayTitle.isEmpty {
+            return displayTitle
         }
 
         switch contentType {

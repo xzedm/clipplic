@@ -21,6 +21,7 @@ struct FloatingHUDView: View {
     @State private var showingClearConfirmation = false
     /// Items queued for a paste stack, in the order they were ⌘-clicked.
     @State private var stackIds: [UUID] = []
+    @State private var snippetPendingDeletion: ClipboardItem?
 
     private var items: [ClipboardItem] { manager.filteredItems }
 
@@ -78,6 +79,21 @@ struct FloatingHUDView: View {
             }
             Button("Cancel", role: .cancel) {}
         }
+        .confirmationDialog(
+            "Delete the snippet “\(snippetPendingDeletion?.previewTitle ?? "")”?",
+            isPresented: Binding(get: { snippetPendingDeletion != nil }, set: { if !$0 { snippetPendingDeletion = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Delete Snippet", role: .destructive) {
+                if let item = snippetPendingDeletion {
+                    let index = items.firstIndex(where: { $0.id == item.id }) ?? 0
+                    manager.snippets.delete(id: item.id)
+                    selectedItemId = items.isEmpty ? nil : items[min(index, items.count - 1)].id
+                }
+                snippetPendingDeletion = nil
+            }
+            Button("Cancel", role: .cancel) { snippetPendingDeletion = nil }
+        }
         .onAppear {
             isSearchFieldFocused = true
             selectedItemId = selectedItem?.id
@@ -93,6 +109,11 @@ struct FloatingHUDView: View {
         .onChange(of: manager.searchText) { _, _ in
             selectedItemId = items.first?.id
             isShowingQuickLook = false
+        }
+        .onChange(of: manager.showingSnippets) { _, _ in
+            selectedItemId = items.first?.id
+            isShowingQuickLook = false
+            stackIds = []
         }
         .onChange(of: manager.selectedTypeFilter) { _, _ in
             selectedItemId = items.first?.id
@@ -160,31 +181,54 @@ struct FloatingHUDView: View {
             filterButton("Code", systemImage: "chevron.left.forwardslash.chevron.right", type: .code)
             filterButton("Rich text", systemImage: "textformat", type: .rtf)
             Spacer(minLength: 0)
+            chip("Snippets", systemImage: "text.badge.star", isSelected: manager.showingSnippets,
+                 help: "Saved snippets: text you paste often") {
+                manager.showingSnippets = true
+                manager.selectedTypeFilter = nil
+            }
         }
+        .animation(.easeOut(duration: 0.15), value: manager.selectedTypeFilter)
+        .animation(.easeOut(duration: 0.15), value: manager.showingSnippets)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Filter clipboard history")
     }
 
     private func filterButton(_ title: String, systemImage: String, type: ItemContentType?) -> some View {
-        let isSelected = manager.selectedTypeFilter == type
-        return Button {
+        chip(title, systemImage: systemImage,
+             isSelected: !manager.showingSnippets && manager.selectedTypeFilter == type,
+             help: type == nil ? "Show all clipboard items" : "Show \(title.lowercased())") {
+            manager.showingSnippets = false
             manager.selectedTypeFilter = type
-        } label: {
-            Label(title, systemImage: systemImage)
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
-                .padding(.horizontal, 8)
-                .frame(height: 30)
-                .background(isSelected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 7))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 7)
-                        .strokeBorder(isSelected ? Color.accentColor.opacity(0.3) : Color.primary.opacity(0.08), lineWidth: 0.75)
+        }
+    }
+
+    /// Filter chip: the selected one shows its name, the rest only an icon (name on hover).
+    private func chip(_ title: String, systemImage: String, isSelected: Bool, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Group {
+                if isSelected {
+                    Label(title, systemImage: systemImage)
+                        .padding(.horizontal, 9)
+                } else {
+                    Image(systemName: systemImage)
+                        .frame(width: 32)
                 }
+            }
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(isSelected ? Color.accentColor : Color.primary.opacity(0.8))
+            .frame(height: 28)
+            .background(isSelected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 7))
+            .overlay {
+                RoundedRectangle(cornerRadius: 7)
+                    .strokeBorder(isSelected ? Color.accentColor.opacity(0.3) : Color.primary.opacity(0.08), lineWidth: 0.75)
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .fixedSize()
+        .accessibilityLabel(title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .help(type == nil ? "Show all clipboard items" : "Show \(title.lowercased())")
+        .help(help)
     }
 
     private var actionsMenu: some View {
@@ -196,10 +240,22 @@ struct FloatingHUDView: View {
                 if item.hasRichText {
                     Button("Paste as Plain Text (⇧↵)") { pasteItem(item, plainText: true) }
                 }
-                Button(item.isPinned ? "Unpin (⌘P)" : "Pin (⌘P)") {
-                    togglePin(item)
+                if item.isSnippet {
+                    Button("Edit Snippet…") { editSnippet(item) }
+                    Button("Delete Snippet… (⌘⌫)", role: .destructive) { deleteItem(item) }
+                } else {
+                    Button(item.isPinned ? "Unpin (⌘P)" : "Pin (⌘P)") {
+                        togglePin(item)
+                    }
+                    if canSaveAsSnippet(item) {
+                        Button("Save as Snippet") { saveAsSnippet(item) }
+                    }
+                    Button("Delete (⌘⌫)", role: .destructive) { deleteItem(item) }
                 }
-                Button("Delete (⌘⌫)", role: .destructive) { deleteItem(item) }
+                Divider()
+            }
+            if manager.showingSnippets {
+                Button("New Snippet…") { openSnippetSettings(nil) }
                 Divider()
             }
             Picker("Background", selection: Bindable(preferences).hudBackgroundStyle) {
@@ -251,6 +307,8 @@ struct FloatingHUDView: View {
                                 isSearchFieldFocused = false
                             },
                             onToggleStack: { toggleStack(item) },
+                            onSaveAsSnippet: canSaveAsSnippet(item) ? { saveAsSnippet(item) } : nil,
+                            onEditSnippet: { editSnippet(item) },
                             onPaste: { pasteItem(item) },
                             onPastePlainText: { pasteItem(item, plainText: true) },
                             onQuickLook: {
@@ -302,8 +360,10 @@ struct FloatingHUDView: View {
                     keyHint("⇧↵", "Plain text")
                 }
                 keyHint("space", "Preview")
-                keyHint("⌘P", selectedItem?.isPinned == true ? "Unpin" : "Pin")
-                if selectedItem != nil && items.count > 1 {
+                if !manager.showingSnippets {
+                    keyHint("⌘P", selectedItem?.isPinned == true ? "Unpin" : "Pin")
+                }
+                if selectedItem != nil && items.count > 1 && !manager.showingSnippets {
                     keyHint("⌘-click", "Stack")
                 }
             }
@@ -427,7 +487,36 @@ struct FloatingHUDView: View {
         }
     }
 
+    @ViewBuilder
     private var emptyState: some View {
+        if manager.showingSnippets {
+            snippetsEmptyState
+        } else {
+            historyEmptyState
+        }
+    }
+
+    private var snippetsEmptyState: some View {
+        VStack(spacing: 10) {
+            Image(systemName: manager.snippets.snippets.isEmpty ? "text.badge.star" : "magnifyingglass")
+                .font(.system(size: 28, weight: .light))
+                .foregroundStyle(.secondary)
+            Text(manager.snippets.snippets.isEmpty ? "No snippets yet" : "No matching snippets")
+                .font(.system(size: 14, weight: .medium))
+            Text(manager.snippets.snippets.isEmpty
+                 ? "Save text you paste often, like a signature or address.\nRight-click a history item › Save as Snippet, or:"
+                 : "Try another search.")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            if manager.snippets.snippets.isEmpty {
+                Button("New Snippet…") { openSnippetSettings(nil) }
+                    .buttonStyle(.bordered)
+            }
+        }
+    }
+
+    private var historyEmptyState: some View {
         VStack(spacing: 10) {
             Image(systemName: manager.items.isEmpty ? "clipboard" : "magnifyingglass")
                 .font(.system(size: 28, weight: .light))
@@ -441,6 +530,7 @@ struct FloatingHUDView: View {
     }
 
     private func togglePin(_ item: ClipboardItem) {
+        guard !item.isSnippet else { return }
         // Keep the toggled item selected while it moves into or out of the Pinned section.
         selectedItemId = item.id
         withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
@@ -449,6 +539,7 @@ struct FloatingHUDView: View {
     }
 
     private func toggleStack(_ item: ClipboardItem) {
+        guard !item.isSnippet else { return }
         if let index = stackIds.firstIndex(of: item.id) {
             stackIds.remove(at: index)
         } else {
@@ -471,6 +562,11 @@ struct FloatingHUDView: View {
     }
 
     private func deleteItem(_ item: ClipboardItem) {
+        if item.isSnippet {
+            // Snippets don't expire or come back, so ask first.
+            snippetPendingDeletion = item
+            return
+        }
         // Keep selection near the deleted row instead of jumping to the top.
         let index = items.firstIndex(where: { $0.id == item.id }) ?? 0
         manager.deleteItem(item)
@@ -478,8 +574,33 @@ struct FloatingHUDView: View {
         if items.isEmpty { isShowingQuickLook = false }
     }
 
+    private func canSaveAsSnippet(_ item: ClipboardItem) -> Bool {
+        !item.isSnippet && !item.isSensitive && item.textContent?.isEmpty == false
+            && [.text, .code, .url, .rtf].contains(item.contentType)
+    }
+
+    private func saveAsSnippet(_ item: ClipboardItem) {
+        guard let snippet = manager.snippets.add(from: item) else { return }
+        openSnippetSettings(snippet.id)
+    }
+
+    private func editSnippet(_ item: ClipboardItem) {
+        guard item.isSnippet else { return }
+        openSnippetSettings(item.id)
+    }
+
+    private func openSnippetSettings(_ id: UUID?) {
+        FloatingPanelController.shared.hide()
+        SettingsWindowController.shared.show(tab: .snippets, snippetId: id)
+    }
+
     // MARK: - Helpers & Actions
     private func pasteItem(_ item: ClipboardItem, plainText: Bool = false) {
+        if item.isSnippet {
+            let text = SnippetExpander.expand(item.textContent ?? "")
+            PasteService.shared.restoreAndPaste(item: ClipboardItem(textContent: text), manager: manager, autoPaste: true)
+            return
+        }
         PasteService.shared.restoreAndPaste(item: item, manager: manager, autoPaste: true, plainText: plainText)
     }
 
@@ -515,7 +636,8 @@ struct FloatingHUDView: View {
             guard let window = event.window,
                   window === NSApp.keyWindow,
                   window is FloatingPanel,
-                  !showingClearConfirmation else { return event }
+                  !showingClearConfirmation,
+                  snippetPendingDeletion == nil else { return event }
 
             // Escape
             if event.keyCode == 53 {
@@ -648,6 +770,8 @@ struct HUDItemRow: View {
     let stackPosition: Int?
     let onSelect: () -> Void
     let onToggleStack: () -> Void
+    let onSaveAsSnippet: (() -> Void)?
+    let onEditSnippet: () -> Void
     let onPaste: () -> Void
     let onPastePlainText: () -> Void
     let onQuickLook: () -> Void
@@ -695,7 +819,7 @@ struct HUDItemRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                if item.isPinned || isHovered || isSelected {
+                if !item.isSnippet && (item.isPinned || isHovered || isSelected) {
                     Button(action: onTogglePin) {
                         Image(systemName: item.isPinned ? "pin.fill" : "pin")
                             .font(.system(size: 11, weight: .medium))
@@ -735,8 +859,15 @@ struct HUDItemRow: View {
                 Button("Paste as Plain Text (⇧↵)", action: onPastePlainText)
             }
             Button("Preview (Space)", action: onQuickLook)
-            Button(stackPosition == nil ? "Add to Paste Stack (⌘-click)" : "Remove from Paste Stack", action: onToggleStack)
-            Button(item.isPinned ? "Unpin (⌘P)" : "Pin (⌘P)", action: onTogglePin)
+            if item.isSnippet {
+                Button("Edit Snippet…", action: onEditSnippet)
+            } else {
+                Button(stackPosition == nil ? "Add to Paste Stack (⌘-click)" : "Remove from Paste Stack", action: onToggleStack)
+                Button(item.isPinned ? "Unpin (⌘P)" : "Pin (⌘P)", action: onTogglePin)
+                if let onSaveAsSnippet {
+                    Button("Save as Snippet", action: onSaveAsSnippet)
+                }
+            }
             if item.contentType == .image, let fileName = item.imageFileName {
                 Button("Open in Preview") { NSWorkspace.shared.open(storage.imageURL(for: fileName)) }
             }
@@ -746,7 +877,7 @@ struct HUDItemRow: View {
                 }
             }
             Divider()
-            Button("Delete (⌘⌫)", role: .destructive, action: onDelete)
+            Button(item.isSnippet ? "Delete Snippet…" : "Delete (⌘⌫)", role: .destructive, action: onDelete)
         }
     }
 

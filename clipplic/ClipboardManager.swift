@@ -15,25 +15,30 @@ public final class ClipboardManager {
     public var items: [ClipboardItem] = []
     public var searchText: String = ""
     public var selectedTypeFilter: ItemContentType? = nil
+    /// When true the HUD lists snippets instead of history.
+    public var showingSnippets: Bool = false
     public var isMonitoring: Bool = true
     public var maxHistoryLimit: Int = 500
 
     private let monitor: ClipboardMonitor
     public let storage: StorageService
+    public let snippets: SnippetStore
     private var saveTask: Task<Void, Never>?
     private var pruneTimer: Timer?
 
     public init() {
         let defaultStorage = StorageService()
         self.storage = defaultStorage
+        self.snippets = .shared
         self.monitor = ClipboardMonitor()
         self.items = defaultStorage.load()
         pruneExpiredItems()
         setupMonitoring()
     }
 
-    public init(storage: StorageService) {
+    public init(storage: StorageService, snippets: SnippetStore = .shared) {
         self.storage = storage
+        self.snippets = snippets
         self.monitor = ClipboardMonitor()
         self.items = storage.load()
         pruneExpiredItems()
@@ -66,6 +71,9 @@ public final class ClipboardManager {
 
     /// Items shown in the UI: pinned items stay on top, then the rest by recency.
     public var filteredItems: [ClipboardItem] {
+        if showingSnippets {
+            return snippets.matching(searchText).map(ClipboardItem.displayItem(for:))
+        }
         let matching = matchingItems
         return matching.filter(\.isPinned) + matching.filter { !$0.isPinned }
     }

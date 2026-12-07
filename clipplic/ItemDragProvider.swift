@@ -42,7 +42,8 @@ enum ItemDragProvider {
             return NSItemProvider(object: text as NSString)
 
         case .text, .code, .rtf:
-            let provider = NSItemProvider(object: (item.textContent ?? "") as NSString)
+            let text = item.isSnippet ? SnippetExpander.expand(item.textContent ?? "") : (item.textContent ?? "")
+            let provider = NSItemProvider(object: text as NSString)
             if let rtf = item.rtfData {
                 provider.registerDataRepresentation(forTypeIdentifier: UTType.rtf.identifier, visibility: .all) { completion in
                     completion(rtf, nil)
