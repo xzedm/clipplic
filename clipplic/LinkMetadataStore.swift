@@ -66,7 +66,7 @@ final class LinkMetadataStore {
 
         let provider = LPMetadataProvider()
         provider.timeout = 8
-        provider.shouldFetchSubresources = false
+        provider.shouldFetchSubresources = true
         guard let metadata = try? await provider.startFetchingMetadata(for: url) else {
             failed.insert(urlString)
             return

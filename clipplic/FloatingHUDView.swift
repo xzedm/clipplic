@@ -924,7 +924,7 @@ struct HUDItemRow: View {
                             Text(host + " ·")
                                 .lineLimit(1)
                         }
-                        if item.sourceAppBundleID != nil || item.sourceAppName != nil {
+                        if !item.isSnippet && (item.sourceAppBundleID != nil || item.sourceAppName != nil) {
                             AppIconView(bundleID: item.sourceAppBundleID, appName: item.sourceAppName, size: 14)
                                 .accessibilityHidden(true)
                         }
@@ -1031,7 +1031,11 @@ struct HUDItemRow: View {
 
     @ViewBuilder
     private var leadingVisual: some View {
-        if !item.isSensitive, let color = ParsedColor.parse(item.textContent) {
+        if item.isSnippet {
+            Image(systemName: "text.badge.star")
+                .font(.system(size: 17, weight: .regular))
+                .foregroundStyle(Color.accentColor)
+        } else if !item.isSensitive, let color = ParsedColor.parse(item.textContent) {
             ColorSwatchView(color: color, size: 28)
                 .frame(width: 28, height: 28)
         } else if let linkString, let icon = LinkMetadataStore.shared.icon(for: linkString) {
