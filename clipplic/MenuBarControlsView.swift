@@ -21,6 +21,14 @@ struct MenuBarControlsView: View {
             Label(manager.isMonitoring ? "Pause Clipboard Capture" : "Resume Clipboard Capture", systemImage: manager.isMonitoring ? "pause.circle" : "play.circle")
         }
 
+        if PasteStackService.shared.isActive {
+            Button {
+                PasteStackService.shared.stop()
+            } label: {
+                Label("Stop Paste Stack (\(PasteStackService.shared.currentPosition) of \(PasteStackService.shared.total))", systemImage: "square.stack.3d.up.slash")
+            }
+        }
+
         Toggle("Copy Screenshots Automatically", isOn: Bindable(preferences).autoCopyScreenshots)
 
         Divider()

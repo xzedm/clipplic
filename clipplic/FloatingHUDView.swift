@@ -19,6 +19,8 @@ struct FloatingHUDView: View {
     @State private var localKeyMonitor: Any?
     @State private var hoveredItemId: UUID?
     @State private var showingClearConfirmation = false
+    /// Items queued for a paste stack, in the order they were ⌘-clicked.
+    @State private var stackIds: [UUID] = []
 
     private var items: [ClipboardItem] { manager.filteredItems }
 
@@ -97,6 +99,7 @@ struct FloatingHUDView: View {
             isShowingQuickLook = false
         }
         .onChange(of: items.map(\.id)) { _, ids in
+            stackIds.removeAll { !ids.contains($0) }
             if let selectedItemId, ids.contains(selectedItemId) { return }
             selectedItemId = ids.first
             if ids.isEmpty { isShowingQuickLook = false }
@@ -239,10 +242,15 @@ struct FloatingHUDView: View {
                             isSelected: selectedItem?.id == item.id,
                             isHovered: hoveredItemId == item.id,
                             shortcutNumber: index < 9 ? index + 1 : nil,
+                            stackPosition: stackIds.firstIndex(of: item.id).map { $0 + 1 },
                             onSelect: {
+                                if NSEvent.modifierFlags.contains(.command) {
+                                    toggleStack(item)
+                                }
                                 selectedItemId = item.id
                                 isSearchFieldFocused = false
                             },
+                            onToggleStack: { toggleStack(item) },
                             onPaste: { pasteItem(item) },
                             onPastePlainText: { pasteItem(item, plainText: true) },
                             onQuickLook: {
@@ -284,6 +292,10 @@ struct FloatingHUDView: View {
         HStack(spacing: 14) {
             if isShowingQuickLook {
                 keyHint("esc", "Back")
+            } else if !stackIds.isEmpty {
+                keyHint("↵", "Start paste stack")
+                keyHint("⌘-click", "Add or remove")
+                keyHint("esc", "Clear")
             } else {
                 keyHint("↵", "Paste")
                 if selectedItem?.hasRichText == true {
@@ -291,14 +303,22 @@ struct FloatingHUDView: View {
                 }
                 keyHint("space", "Preview")
                 keyHint("⌘P", selectedItem?.isPinned == true ? "Unpin" : "Pin")
+                if selectedItem != nil && items.count > 1 {
+                    keyHint("⌘-click", "Stack")
+                }
             }
 
             Spacer(minLength: 8)
 
             Button {
-                if let item = selectedItem { pasteItem(item) }
+                if !stackIds.isEmpty {
+                    startStack()
+                } else if let item = selectedItem {
+                    pasteItem(item)
+                }
             } label: {
-                Label("Paste", systemImage: "doc.on.clipboard")
+                Label(stackIds.isEmpty ? "Paste" : "Paste \(stackIds.count) in order",
+                      systemImage: stackIds.isEmpty ? "doc.on.clipboard" : "square.stack.3d.up")
                     .padding(.horizontal, 10)
                     .frame(height: 26)
             }
@@ -428,6 +448,22 @@ struct FloatingHUDView: View {
         }
     }
 
+    private func toggleStack(_ item: ClipboardItem) {
+        if let index = stackIds.firstIndex(of: item.id) {
+            stackIds.remove(at: index)
+        } else {
+            stackIds.append(item.id)
+        }
+    }
+
+    private func startStack() {
+        let queued = stackIds.compactMap { id in manager.items.first { $0.id == id } }
+        if PasteStackService.shared.start(queued, manager: manager) {
+            stackIds = []
+            PasteService.shared.returnToPreviousApp()
+        }
+    }
+
     private func togglePreview() {
         guard selectedItem != nil else { return }
         isSearchFieldFocused = false
@@ -488,6 +524,9 @@ struct FloatingHUDView: View {
                         isShowingQuickLook = false
                     }
                     return nil
+                } else if !stackIds.isEmpty {
+                    stackIds = []
+                    return nil
                 } else {
                     FloatingPanelController.shared.hide()
                     return nil
@@ -531,7 +570,9 @@ struct FloatingHUDView: View {
             }
             // Enter / Return
             if event.keyCode == 36 {
-                if let item = selectedItem {
+                if !stackIds.isEmpty {
+                    startStack()
+                } else if let item = selectedItem {
                     pasteItem(item, plainText: wantsPlainText)
                 }
                 return nil
@@ -603,7 +644,10 @@ struct HUDItemRow: View {
     let isHovered: Bool
     /// 1–9 for the rows ⌘1…⌘9 paste; nil for the rest.
     let shortcutNumber: Int?
+    /// Position in the paste stack being built, if this row is in it.
+    let stackPosition: Int?
     let onSelect: () -> Void
+    let onToggleStack: () -> Void
     let onPaste: () -> Void
     let onPastePlainText: () -> Void
     let onQuickLook: () -> Void
@@ -615,6 +659,17 @@ struct HUDItemRow: View {
             HStack(spacing: 12) {
                 leadingVisual
                     .frame(width: 36, height: 36)
+                    .overlay(alignment: .topLeading) {
+                        if let stackPosition {
+                            Text("\(stackPosition)")
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .frame(minWidth: 16, minHeight: 16)
+                                .background(Color.accentColor, in: Circle())
+                                .offset(x: -6, y: -6)
+                                .accessibilityLabel("Paste stack position \(stackPosition)")
+                        }
+                    }
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.previewTitle)
@@ -673,12 +728,14 @@ struct HUDItemRow: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .simultaneousGesture(TapGesture(count: 2).onEnded { onPaste() })
+        .onDrag { ItemDragProvider.provider(for: item, storage: storage) }
         .contextMenu {
             Button("Paste (↵)", action: onPaste)
             if item.hasRichText {
                 Button("Paste as Plain Text (⇧↵)", action: onPastePlainText)
             }
             Button("Preview (Space)", action: onQuickLook)
+            Button(stackPosition == nil ? "Add to Paste Stack (⌘-click)" : "Remove from Paste Stack", action: onToggleStack)
             Button(item.isPinned ? "Unpin (⌘P)" : "Pin (⌘P)", action: onTogglePin)
             if item.contentType == .image, let fileName = item.imageFileName {
                 Button("Open in Preview") { NSWorkspace.shared.open(storage.imageURL(for: fileName)) }
