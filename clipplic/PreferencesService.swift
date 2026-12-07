@@ -47,6 +47,9 @@ public final class PreferencesService {
     private let kAutoCopyScreenshots = "clipplic_auto_copy_screenshots"
     private let kInstantScreenshots = "clipplic_instant_screenshots"
     private let kHUDBackgroundStyle = "clipplic_hud_background_style"
+    private let kFetchLinkTitles = "clipplic_fetch_link_titles"
+    private let kAutoDeleteSensitive = "clipplic_auto_delete_sensitive"
+    private let kSensitiveLifetimeMinutes = "clipplic_sensitive_lifetime_minutes"
     public static let knownPasswordManagerBundleIDs: [String] = [
         "com.agilebits.onepassword",
         "com.agilebits.onepassword7",
@@ -111,6 +114,22 @@ public final class PreferencesService {
         }
     }
 
+    /// Show page titles and site icons for copied links (opens each safe link once).
+    public var fetchLinkTitles: Bool {
+        didSet { defaults.set(fetchLinkTitles, forKey: kFetchLinkTitles) }
+    }
+
+    /// Delete passwords and other sensitive items a while after they were copied (pinned ones stay).
+    public var autoDeleteSensitive: Bool {
+        didSet { defaults.set(autoDeleteSensitive, forKey: kAutoDeleteSensitive) }
+    }
+
+    public var sensitiveLifetimeMinutes: Int {
+        didSet { defaults.set(sensitiveLifetimeMinutes, forKey: kSensitiveLifetimeMinutes) }
+    }
+
+    public static let sensitiveLifetimeChoices = [1, 5, 15, 60]
+
     public var shortcut: HotkeyShortcut {
         didSet {
             defaults.set(shortcut.keyCode, forKey: kHotkeyKeyCode)
@@ -173,6 +192,11 @@ public final class PreferencesService {
         } else {
             self.instantScreenshots = !screencaptureThumbnail
         }
+
+        self.fetchLinkTitles = defaults.object(forKey: kFetchLinkTitles) as? Bool ?? true
+        self.autoDeleteSensitive = defaults.object(forKey: kAutoDeleteSensitive) as? Bool ?? true
+        let savedLifetime = defaults.integer(forKey: kSensitiveLifetimeMinutes)
+        self.sensitiveLifetimeMinutes = savedLifetime > 0 ? savedLifetime : 5
 
         self.hudBackgroundStyle = defaults.string(forKey: kHUDBackgroundStyle)
             .flatMap(HUDBackgroundStyle.init(rawValue:)) ?? .glass

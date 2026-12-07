@@ -256,6 +256,44 @@ struct SettingsView: View {
                 }
                 .padding(6)
             }
+            // Auto-delete sensitive items
+            GroupBox(label: Label("Auto-Delete Sensitive Items", systemImage: "timer")) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Toggle("Delete passwords and secrets automatically", isOn: $prefs.autoDeleteSensitive)
+                            .toggleStyle(.switch)
+                            .font(.system(size: 13))
+                        Spacer()
+                        Picker("After", selection: $prefs.sensitiveLifetimeMinutes) {
+                            ForEach(PreferencesService.sensitiveLifetimeChoices, id: \.self) { minutes in
+                                Text(minutes == 60 ? "1 hour" : "\(minutes) min").tag(minutes)
+                            }
+                        }
+                        .fixedSize()
+                        .disabled(!prefs.autoDeleteSensitive)
+                    }
+                    Text(prefs.filterPasswordManagers
+                         ? "Password filtering is on, so passwords aren't saved at all. This applies if you turn filtering off. Pinned items are never deleted."
+                         : "Passwords and concealed tokens are removed from history this long after you copy them. Pinned items are never deleted.")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+                .padding(6)
+            }
+
+            // Link titles
+            GroupBox(label: Label("Link Previews", systemImage: "link")) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle("Show page titles and site icons for copied links", isOn: $prefs.fetchLinkTitles)
+                        .toggleStyle(.switch)
+                        .font(.system(size: 13))
+                    Text("Clipplic opens each link once to read its title. Local addresses and links that look like sign-in, password-reset or one-time links are never opened.")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+                .padding(6)
+            }
+
             // Ignored Applications
             GroupBox(label: Label("Ignored Applications", systemImage: "app.badge.xmark")) {
                 VStack(alignment: .leading, spacing: 10) {

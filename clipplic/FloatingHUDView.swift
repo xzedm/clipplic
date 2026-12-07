@@ -22,6 +22,10 @@ struct FloatingHUDView: View {
     /// Items queued for a paste stack, in the order they were ⌘-clicked.
     @State private var stackIds: [UUID] = []
     @State private var snippetPendingDeletion: ClipboardItem?
+    /// The item being edited in the preview before pasting, and its edited text.
+    @State private var editingItemId: UUID?
+    @State private var editDraft = ""
+    @FocusState private var isEditorFocused: Bool
 
     private var items: [ClipboardItem] { manager.filteredItems }
 
@@ -110,6 +114,12 @@ struct FloatingHUDView: View {
             selectedItemId = items.first?.id
             isShowingQuickLook = false
         }
+        .onChange(of: selectedItemId) { _, id in
+            if editingItemId != nil && editingItemId != id { editingItemId = nil }
+        }
+        .onChange(of: isShowingQuickLook) { _, showing in
+            if !showing && !isExpanded { editingItemId = nil }
+        }
         .onChange(of: manager.showingSnippets) { _, _ in
             selectedItemId = items.first?.id
             isShowingQuickLook = false
@@ -133,7 +143,7 @@ struct FloatingHUDView: View {
                 .font(.system(size: 16))
                 .foregroundStyle(.secondary)
 
-            TextField("Search clipboard", text: Bindable(manager).searchText)
+            TextField(manager.showingSnippets ? "Search snippets" : "Search — try app:Safari or date:today", text: Bindable(manager).searchText)
                 .textFieldStyle(.plain)
                 .font(.system(size: 15))
                 .focused($isSearchFieldFocused)
@@ -348,7 +358,11 @@ struct FloatingHUDView: View {
 
     private var footer: some View {
         HStack(spacing: 14) {
-            if isShowingQuickLook {
+            if editingItemId != nil {
+                keyHint("⌘↵", "Paste edited")
+                keyHint("⌘S", "Save")
+                keyHint("esc", "Cancel")
+            } else if isShowingQuickLook {
                 keyHint("esc", "Back")
             } else if !stackIds.isEmpty {
                 keyHint("↵", "Start paste stack")
@@ -370,8 +384,16 @@ struct FloatingHUDView: View {
 
             Spacer(minLength: 8)
 
+            if editingItemId != nil {
+                Button("Save") { saveEdit() }
+                    .buttonStyle(.bordered)
+                    .help("Replace the history item's text (⌘S)")
+            }
+
             Button {
-                if !stackIds.isEmpty {
+                if editingItemId != nil {
+                    pasteEdited()
+                } else if !stackIds.isEmpty {
                     startStack()
                 } else if let item = selectedItem {
                     pasteItem(item)
@@ -409,6 +431,17 @@ struct FloatingHUDView: View {
                 Text(item.createdAt.formatted(date: .abbreviated, time: .shortened))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+                if canEdit(item) && editingItemId != item.id {
+                    Button {
+                        startEditing(item)
+                    } label: {
+                        Label("Edit", systemImage: "pencil")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Edit before pasting (⌘E)")
+                }
             }
 
             previewContent(for: item)
@@ -477,12 +510,39 @@ struct FloatingHUDView: View {
                 Text("Files unavailable").foregroundStyle(.secondary)
             }
         case .text, .code, .url, .rtf:
-            ScrollView {
-                Text(previewText(for: item))
+            if editingItemId == item.id {
+                TextEditor(text: $editDraft)
+                    .font(.system(size: 14, design: item.contentType == .code ? .monospaced : .default))
+                    .scrollContentBackground(.hidden)
+                    .padding(6)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                    .focused($isEditorFocused)
+            } else if !item.isSensitive, let color = ParsedColor.parse(item.textContent) {
+                VStack(alignment: .leading, spacing: 14) {
+                    ColorSwatchView(color: color, size: 120, cornerRadius: 14)
+                        .frame(width: 120, height: 120)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(color.hexString).font(.system(size: 15, weight: .semibold, design: .monospaced))
+                        Text(color.rgbString).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
+                    }
+                    .textSelection(.enabled)
+                }
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if item.contentType == .url, !item.isSensitive, let text = item.textContent,
+                           let title = LinkMetadataStore.shared.title(for: text.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                            Text(title)
+                                .font(.system(size: 15, weight: .semibold))
+                                .textSelection(.enabled)
+                        }
+                        Text(previewText(for: item))
                     .font(.system(size: 14, design: item.contentType == .code ? .monospaced : .default))
                     .lineSpacing(4)
                     .textSelection(.enabled)
+                    }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
     }
@@ -574,6 +634,39 @@ struct FloatingHUDView: View {
         if items.isEmpty { isShowingQuickLook = false }
     }
 
+    private func canEdit(_ item: ClipboardItem) -> Bool {
+        !item.isSnippet && !item.isSensitive && item.textContent != nil
+            && [.text, .code, .url, .rtf].contains(item.contentType)
+    }
+
+    private func startEditing(_ item: ClipboardItem) {
+        guard canEdit(item) else { return }
+        selectedItemId = item.id
+        editDraft = item.textContent ?? ""
+        editingItemId = item.id
+        if !isExpanded { isShowingQuickLook = true }
+        isSearchFieldFocused = false
+        DispatchQueue.main.async { isEditorFocused = true }
+    }
+
+    private func cancelEditing() {
+        editingItemId = nil
+        isEditorFocused = false
+    }
+
+    private func saveEdit() {
+        guard let id = editingItemId, let item = manager.items.first(where: { $0.id == id }) else { return }
+        manager.updateText(of: item, to: editDraft)
+        cancelEditing()
+    }
+
+    private func pasteEdited() {
+        let text = editDraft
+        cancelEditing()
+        isShowingQuickLook = false
+        PasteService.shared.restoreAndPaste(item: ClipboardItem(textContent: text), manager: manager, autoPaste: true)
+    }
+
     private func canSaveAsSnippet(_ item: ClipboardItem) -> Bool {
         !item.isSnippet && !item.isSensitive && item.textContent?.isEmpty == false
             && [.text, .code, .url, .rtf].contains(item.contentType)
@@ -638,6 +731,31 @@ struct FloatingHUDView: View {
                   window is FloatingPanel,
                   !showingClearConfirmation,
                   snippetPendingDeletion == nil else { return event }
+
+            // While editing, the text editor gets every key except these.
+            if editingItemId != nil {
+                let command = event.modifierFlags.contains(.command)
+                if event.keyCode == 53 {
+                    cancelEditing()
+                    return nil
+                }
+                if command && event.keyCode == 36 {
+                    pasteEdited()
+                    return nil
+                }
+                if command && event.charactersIgnoringModifiers?.lowercased() == "s" {
+                    saveEdit()
+                    return nil
+                }
+                return event
+            }
+
+            // Command + E: edit the selected item before pasting.
+            if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers?.lowercased() == "e",
+               let item = selectedItem, canEdit(item) {
+                startEditing(item)
+                return nil
+            }
 
             // Escape
             if event.keyCode == 53 {
@@ -796,12 +914,16 @@ struct HUDItemRow: View {
                     }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(item.previewTitle)
+                    Text(rowTitle)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
 
                     HStack(spacing: 5) {
+                        if let host = linkHostForSubtitle {
+                            Text(host + " ·")
+                                .lineLimit(1)
+                        }
                         if item.sourceAppBundleID != nil || item.sourceAppName != nil {
                             AppIconView(bundleID: item.sourceAppBundleID, appName: item.sourceAppName, size: 14)
                                 .accessibilityHidden(true)
@@ -853,6 +975,11 @@ struct HUDItemRow: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .simultaneousGesture(TapGesture(count: 2).onEnded { onPaste() })
         .onDrag { ItemDragProvider.provider(for: item, storage: storage) }
+        .task(id: item.id) {
+            if let link = linkString {
+                await LinkMetadataStore.shared.loadIfNeeded(link)
+            }
+        }
         .contextMenu {
             Button("Paste (↵)", action: onPaste)
             if item.hasRichText {
@@ -881,9 +1008,39 @@ struct HUDItemRow: View {
         }
     }
 
+    /// The trimmed URL of a link item (nil for other items and sensitive ones).
+    private var linkString: String? {
+        guard item.contentType == .url, !item.isSensitive, let text = item.textContent else { return nil }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var linkTitle: String? {
+        guard let linkString, let title = LinkMetadataStore.shared.title(for: linkString), !title.isEmpty else { return nil }
+        return title
+    }
+
+    private var rowTitle: String {
+        linkTitle ?? item.previewTitle
+    }
+
+    /// When a link shows its page title, the subtitle keeps the site name.
+    private var linkHostForSubtitle: String? {
+        guard linkTitle != nil, let linkString, let host = URL(string: linkString)?.host else { return nil }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+
     @ViewBuilder
     private var leadingVisual: some View {
-        if item.contentType == .image, let fileName = item.imageFileName, let image = storage.loadThumbnail(for: fileName) {
+        if !item.isSensitive, let color = ParsedColor.parse(item.textContent) {
+            ColorSwatchView(color: color, size: 28)
+                .frame(width: 28, height: 28)
+        } else if let linkString, let icon = LinkMetadataStore.shared.icon(for: linkString) {
+            Image(nsImage: icon)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 22, height: 22)
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        } else if item.contentType == .image, let fileName = item.imageFileName, let image = storage.loadThumbnail(for: fileName) {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
