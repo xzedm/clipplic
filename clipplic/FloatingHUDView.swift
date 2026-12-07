@@ -11,6 +11,7 @@ struct FloatingHUDView: View {
     static let panelHeight: CGFloat = 460
 
     @Environment(ClipboardManager.self) private var manager
+    private let preferences = PreferencesService.shared
     @State private var selectedItemId: UUID?
     @State private var isShowingQuickLook = false
     @State private var isExpanded = false
@@ -64,12 +65,7 @@ struct FloatingHUDView: View {
                 .padding(.vertical, 10)
         }
         .frame(width: isExpanded ? Self.expandedPanelWidth : Self.panelWidth, height: Self.panelHeight)
-        .background(Color(nsColor: .windowBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
-        }
+        .hudBackground(preferences.hudBackgroundStyle)
         .confirmationDialog(
             "Clear unpinned items from history?",
             isPresented: $showingClearConfirmation,
@@ -86,6 +82,9 @@ struct FloatingHUDView: View {
             startLocalKeyboardMonitoring()
         }
         .onDisappear { stopLocalKeyboardMonitoring() }
+        .onChange(of: preferences.hudBackgroundStyle) { _, style in
+            FloatingPanelController.shared.applyBackgroundStyle(style)
+        }
         .onChange(of: isExpanded) { _, expanded in
             FloatingPanelController.shared.setWidth(expanded ? Self.expandedPanelWidth : Self.panelWidth)
         }
@@ -200,6 +199,11 @@ struct FloatingHUDView: View {
                 Button("Delete (⌘⌫)", role: .destructive) { deleteItem(item) }
                 Divider()
             }
+            Picker("Background", selection: Bindable(preferences).hudBackgroundStyle) {
+                ForEach(HUDBackgroundStyle.allCases) { style in
+                    Text(style.title).tag(style)
+                }
+            }
             Button("Settings… (⌘,)") { openSettings() }
             Button("Clear Unpinned History…", role: .destructive) {
                 showingClearConfirmation = true
@@ -234,6 +238,7 @@ struct FloatingHUDView: View {
                             storage: manager.storage,
                             isSelected: selectedItem?.id == item.id,
                             isHovered: hoveredItemId == item.id,
+                            shortcutNumber: index < 9 ? index + 1 : nil,
                             onSelect: {
                                 selectedItemId = item.id
                                 isSearchFieldFocused = false
@@ -276,43 +281,42 @@ struct FloatingHUDView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 10) {
-            Button {
-                togglePreview()
-            } label: {
-                Label(isShowingQuickLook ? "Back to history" : "Preview", systemImage: isShowingQuickLook ? "chevron.left" : "eye")
-                    .padding(.horizontal, 6)
-                    .frame(height: 28)
+        HStack(spacing: 14) {
+            if isShowingQuickLook {
+                keyHint("esc", "Back")
+            } else {
+                keyHint("↵", "Paste")
+                if selectedItem?.hasRichText == true {
+                    keyHint("⇧↵", "Plain text")
+                }
+                keyHint("space", "Preview")
+                keyHint("⌘P", selectedItem?.isPinned == true ? "Unpin" : "Pin")
             }
-            .buttonStyle(.bordered)
-            .disabled(selectedItem == nil)
-            .help(isShowingQuickLook ? "Back to history (Space or Esc)" : "Preview selected item (Space)")
 
-            Button {
-                if let item = selectedItem { togglePin(item) }
-            } label: {
-                Label(selectedItem?.isPinned == true ? "Unpin" : "Pin", systemImage: selectedItem?.isPinned == true ? "pin.fill" : "pin")
-                    .padding(.horizontal, 6)
-                    .frame(height: 28)
-            }
-            .buttonStyle(.bordered)
-            .disabled(selectedItem == nil)
-            .help(selectedItem?.isPinned == true ? "Unpin selected item (⌘P)" : "Pin selected item to the top (⌘P)")
-
-            Spacer()
+            Spacer(minLength: 8)
 
             Button {
                 if let item = selectedItem { pasteItem(item) }
             } label: {
                 Label("Paste", systemImage: "doc.on.clipboard")
-                .padding(.horizontal, 14)
-                .frame(height: 28)
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
             }
             .buttonStyle(.borderedProminent)
             .disabled(selectedItem == nil)
             .help("Paste selected item (Return) · Shift-Return pastes as plain text")
         }
         .font(.system(size: 12, weight: .medium))
+    }
+
+    private func keyHint(_ key: String, _ title: String) -> some View {
+        HStack(spacing: 5) {
+            KeyHint(key: key)
+            Text(title)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func previewPane(for item: ClipboardItem) -> some View {
@@ -322,7 +326,7 @@ struct FloatingHUDView: View {
                 Text(item.sourceAppName ?? item.contentType.rawValue.capitalized)
                     .font(.system(size: 12, weight: .medium))
                 Spacer()
-                Text(item.createdAt, style: .date)
+                Text(item.createdAt.formatted(date: .abbreviated, time: .shortened))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
@@ -597,6 +601,8 @@ struct HUDItemRow: View {
     let storage: StorageService
     let isSelected: Bool
     let isHovered: Bool
+    /// 1–9 for the rows ⌘1…⌘9 paste; nil for the rest.
+    let shortcutNumber: Int?
     let onSelect: () -> Void
     let onPaste: () -> Void
     let onPastePlainText: () -> Void
@@ -622,10 +628,15 @@ struct HUDItemRow: View {
                                 .accessibilityHidden(true)
                         }
                         Text(item.sourceAppName ?? item.contentType.rawValue.capitalized)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
                             .lineLimit(1)
+                        TimelineView(.everyMinute) { context in
+                            Text("· " + RelativeTimeLabel.string(for: item.createdAt, now: context.date))
+                                .lineLimit(1)
+                                .help(item.createdAt.formatted(date: .abbreviated, time: .shortened))
+                        }
                     }
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -641,6 +652,13 @@ struct HUDItemRow: View {
                     .buttonStyle(.plain)
                     .help(item.isPinned ? "Unpin (⌘P)" : "Pin to top (⌘P)")
                     .accessibilityLabel(item.isPinned ? "Unpin" : "Pin")
+                }
+
+                if let shortcutNumber {
+                    KeyHint(key: "⌘\(shortcutNumber)")
+                        .opacity(isSelected || isHovered ? 1 : 0.6)
+                        .help("Press ⌘\(shortcutNumber) to paste")
+                        .accessibilityHidden(true)
                 }
 
             }

@@ -59,6 +59,7 @@ public final class FloatingPanelController: NSObject, NSWindowDelegate {
         customPanel.contentView = hostingView
 
         self.panel = customPanel
+        applyBackgroundStyle(PreferencesService.shared.hudBackgroundStyle)
     }
 
     public func toggle() {
@@ -84,11 +85,19 @@ public final class FloatingPanelController: NSObject, NSWindowDelegate {
         panel.invalidateShadow()
     }
 
+    /// The window shadow is drawn from the window's square frame, which shows as a dark square edge
+    /// behind Liquid Glass's rounded corners, so glass uses its own edge instead of the window shadow.
+    public func applyBackgroundStyle(_ style: HUDBackgroundStyle) {
+        guard let panel else { return }
+        panel.hasShadow = style != .glass
+        panel.invalidateShadow()
+    }
+
     public func show() {
         guard let panel = panel else { return }
 
         positionCenterUpper(panel)
-        panel.invalidateShadow()
+        applyBackgroundStyle(PreferencesService.shared.hudBackgroundStyle)
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate()
         isVisible = true
