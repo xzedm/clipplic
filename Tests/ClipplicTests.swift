@@ -44,6 +44,7 @@ final class ClipplicTestRunner {
         await runClipboardTests()
         await runPerformanceTests()
         await runScreenshotWatcherTests()
+        runHUDTests()
 
         print("\n=======================================================")
         print("📊 SUMMARY: \(passed) passed, \(failed) failed")
@@ -404,6 +405,32 @@ final class ClipplicTestRunner {
         assert(captured == [newPath], "Watcher: imports the new screenshot only, never files already in the folder (got \(captured.map { ($0 as NSString).lastPathComponent }))")
 
         watcher.stop()
+        print("")
+    }
+
+    // MARK: - 5. HUD
+    func runHUDTests() {
+        print("🪟 5. HUD")
+        print("---------------------------------------------")
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 15))!
+        func label(_ secondsAgo: TimeInterval) -> String {
+            RelativeTimeLabel.string(for: now.addingTimeInterval(-secondsAgo), now: now, calendar: calendar)
+        }
+        assert(label(20) == "now", "Time label: under a minute is 'now'")
+        assert(label(5 * 60) == "5m", "Time label: minutes")
+        assert(label(3 * 3600) == "3h", "Time label: hours earlier today")
+        assert(label(20 * 3600) == "Yesterday", "Time label: yesterday (got \(label(20 * 3600)))")
+        assert(label(4 * 86400) == "4d", "Time label: days this week")
+        assert(label(30 * 86400) != "30d" && !label(30 * 86400).isEmpty, "Time label: older items show a date (got \(label(30 * 86400)))")
+
+        let prefs = PreferencesService.shared
+        let original = prefs.hudBackgroundStyle
+        prefs.hudBackgroundStyle = .solid
+        assert(UserDefaults.standard.string(forKey: "clipplic_hud_background_style") == "solid", "Background style: saved when changed")
+        prefs.hudBackgroundStyle = original
         print("")
     }
 }

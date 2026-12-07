@@ -89,6 +89,24 @@ struct SettingsView: View {
     // MARK: - General Tab
     private var generalTabContent: some View {
         VStack(alignment: .leading, spacing: 18) {
+            // Appearance
+            GroupBox(label: Label("Appearance", systemImage: "paintbrush")) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Picker("Clipboard window background", selection: $prefs.hudBackgroundStyle) {
+                        ForEach(HUDBackgroundStyle.allCases) { style in
+                            Text(style.title).tag(style)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .font(.system(size: 13))
+
+                    Text("Glass and Frosted let the desktop show through; Solid is easiest to read on busy backgrounds. You can also switch it from the ⋯ menu in the clipboard window.")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+                .padding(6)
+            }
+
             // System Startup
             GroupBox(label: Label("System Startup", systemImage: "macwindow")) {
                 VStack(alignment: .leading, spacing: 10) {

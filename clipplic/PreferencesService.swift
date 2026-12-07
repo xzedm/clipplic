@@ -8,6 +8,26 @@ import Foundation
 import Observation
 import ServiceManagement
 
+/// How the clipboard HUD's background is drawn.
+public enum HUDBackgroundStyle: String, CaseIterable, Identifiable, Sendable {
+    /// macOS 26 Liquid Glass: clear, picks up what's behind the panel.
+    case glass
+    /// Blurred, frosted translucent material.
+    case frosted
+    /// Opaque window background.
+    case solid
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .glass: "Glass"
+        case .frosted: "Frosted"
+        case .solid: "Solid"
+        }
+    }
+}
+
 @Observable
 @MainActor
 public final class PreferencesService {
@@ -26,6 +46,7 @@ public final class PreferencesService {
     private let kHotkeyModifiers = "clipplic_hotkey_modifiers"
     private let kAutoCopyScreenshots = "clipplic_auto_copy_screenshots"
     private let kInstantScreenshots = "clipplic_instant_screenshots"
+    private let kHUDBackgroundStyle = "clipplic_hud_background_style"
     public static let knownPasswordManagerBundleIDs: [String] = [
         "com.agilebits.onepassword",
         "com.agilebits.onepassword7",
@@ -81,6 +102,12 @@ public final class PreferencesService {
         didSet {
             defaults.set(instantScreenshots, forKey: kInstantScreenshots)
             applyInstantScreenshots(instantScreenshots)
+        }
+    }
+
+    public var hudBackgroundStyle: HUDBackgroundStyle {
+        didSet {
+            defaults.set(hudBackgroundStyle.rawValue, forKey: kHUDBackgroundStyle)
         }
     }
 
@@ -146,6 +173,9 @@ public final class PreferencesService {
         } else {
             self.instantScreenshots = !screencaptureThumbnail
         }
+
+        self.hudBackgroundStyle = defaults.string(forKey: kHUDBackgroundStyle)
+            .flatMap(HUDBackgroundStyle.init(rawValue:)) ?? .glass
 
         let savedKeyCode = UInt32(defaults.integer(forKey: kHotkeyKeyCode))
         let savedModifiers = UInt32(defaults.integer(forKey: kHotkeyModifiers))

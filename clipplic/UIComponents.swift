@@ -128,6 +128,81 @@ struct MetadataPill: View {
     }
 }
 
+// MARK: - HUD Background (Glass / Frosted / Solid)
+struct HUDBackgroundModifier: ViewModifier {
+    let style: HUDBackgroundStyle
+    var cornerRadius: CGFloat = 16
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+    }
+
+    func body(content: Content) -> some View {
+        switch style {
+        case .glass:
+            content
+                // A light tint keeps text readable over busy wallpapers while the desktop still shows through.
+                .background(Color(nsColor: .windowBackgroundColor).opacity(0.3))
+                .clipShape(shape)
+                .glassEffect(.regular, in: shape)
+        case .frosted:
+            content
+                .background(HUDGlassBackground(cornerRadius: cornerRadius))
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 1) }
+        case .solid:
+            content
+                .background(Color(nsColor: .windowBackgroundColor))
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 1) }
+        }
+    }
+}
+
+extension View {
+    func hudBackground(_ style: HUDBackgroundStyle, cornerRadius: CGFloat = 16) -> some View {
+        modifier(HUDBackgroundModifier(style: style, cornerRadius: cornerRadius))
+    }
+}
+
+// MARK: - Key Hint (footer / row shortcut labels)
+/// A small, quiet keycap that reads well on glass, frosted and solid backgrounds in light and dark mode.
+struct KeyHint: View {
+    let key: String
+
+    var body: some View {
+        Text(key)
+            .font(.system(size: 10, weight: .medium, design: .rounded))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 4)
+            .frame(minWidth: 18, minHeight: 16)
+            .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5)
+            }
+    }
+}
+
+// MARK: - Relative Time
+enum RelativeTimeLabel {
+    /// Compact age for list rows: "now", "5m", "3h", "Yesterday", "4d", then a short date.
+    static func string(for date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let seconds = now.timeIntervalSince(date)
+        if seconds < 60 { return "now" }
+        if seconds < 3600 { return "\(Int(seconds / 60))m" }
+        if calendar.isDate(date, inSameDayAs: now) { return "\(Int(seconds / 3600))h" }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+           calendar.isDate(date, inSameDayAs: yesterday) {
+            return "Yesterday"
+        }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
+        if days < 7 { return "\(days)d" }
+        let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
+        return date.formatted(sameYear ? .dateTime.month(.abbreviated).day() : .dateTime.month(.abbreviated).day().year())
+    }
+}
+
 // MARK: - Vibrant Frosted Glass Backgrounds with Rounded Masking
 struct HUDGlassBackground: NSViewRepresentable {
     var cornerRadius: CGFloat = 16
