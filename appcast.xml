@@ -3,6 +3,27 @@
     <channel>
         <title>clipplic</title>
         <item>
+            <title>1.5</title>
+            <pubDate>Mon, 07 Dec 2026 11:57:14 +0500</pubDate>
+            <sparkle:version>6</sparkle:version>
+            <sparkle:shortVersionString>1.5</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.5</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## What's New in 1.5
+
+- **Glass, Frosted or Solid:** choose the clipboard window's background in Settings › General or the ⋯ menu.
+- **Paste stack:** ⌘-click items to queue them, press ↵, then each ⌘V pastes the next one.
+- **Snippets:** save text you paste often, with placeholders like {date} and {clipboard}. Find them under the new Snippets chip.
+- **Drag items out** of the clipboard window into any app.
+- **Edit before pasting:** press ⌘E, fix the text, then ⌘↵.
+- **Smarter search:** try app:Safari, date:today or is:pinned.
+- **Copy times, ⌘1–⌘9 hints, colour swatches, and link titles with site icons.**
+- **Auto-delete passwords** a few minutes after you copy them (on/off in Settings › Privacy).
+- **Shortcuts actions** for the latest item, searching history, and opening Clipplic.
+- **Fixed:** Clipplic no longer freezes at launch while macOS asks for Desktop access.
+]]></description>
+            <enclosure url="https://github.com/xzedm/clipplic/releases/download/v1.5/Clipplic-1.5.dmg" length="7355667" type="application/octet-stream" sparkle:edSignature="FHqjZabC0SW/gUgq3QbJS+rjz3KlR4t7J2NO6afPAXCfuo0z4W1vzO+A7QTt/tD3cQjjH6RIpDQcCl9ZmCePAA=="/>
+        </item>
+        <item>
             <title>1.4</title>
             <pubDate>Sun, 22 Nov 2026 21:18:09 +0500</pubDate>
             <sparkle:version>5</sparkle:version>
