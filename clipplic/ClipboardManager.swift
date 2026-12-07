@@ -30,6 +30,7 @@ public final class ClipboardManager {
         self.items = defaultStorage.load()
         pruneExpiredItems()
         setupMonitoring()
+        recognizeMissingText()
     }
 
     public init(storage: StorageService) {
@@ -38,6 +39,7 @@ public final class ClipboardManager {
         self.items = storage.load()
         pruneExpiredItems()
         setupMonitoring()
+        recognizeMissingText()
     }
 
     private func setupMonitoring() {
@@ -94,6 +96,9 @@ public final class ClipboardManager {
                 if let files = item.filePaths, files.contains(where: { $0.localizedCaseInsensitiveContains(query) }) {
                     return true
                 }
+                if let imageText = item.recognizedText, imageText.localizedCaseInsensitiveContains(query) {
+                    return true
+                }
                 return false
             }
 
@@ -141,7 +146,8 @@ public final class ClipboardManager {
                 isSensitive: newItem.isSensitive || existingItem.isSensitive,
                 sourceAppName: newItem.sourceAppName ?? existingItem.sourceAppName,
                 sourceAppBundleID: newItem.sourceAppBundleID ?? existingItem.sourceAppBundleID,
-                contentHash: newItem.contentHash
+                contentHash: newItem.contentHash,
+                recognizedText: newItem.recognizedText ?? existingItem.recognizedText
             )
             items.insert(updated, at: 0)
         } else {
@@ -150,6 +156,10 @@ public final class ClipboardManager {
 
         enforceHistoryLimit()
         scheduleSave()
+
+        if let added = items.first, added.needsTextRecognition {
+            enqueueTextRecognition([added.id], first: true)
+        }
     }
 
     /// - Parameter plainText: write only the text, without rich-text formatting (text items only).
@@ -237,10 +247,63 @@ public final class ClipboardManager {
                 isSensitive: existing.isSensitive,
                 sourceAppName: existing.sourceAppName,
                 sourceAppBundleID: existing.sourceAppBundleID,
-                contentHash: existing.contentHash
+                contentHash: existing.contentHash,
+                recognizedText: existing.recognizedText
             )
             items.insert(refreshed, at: 0)
             scheduleSave()
+        }
+    }
+
+    /// Puts plain text on the clipboard without adding it to history (for "Paste As…" and image text).
+    public func copyText(_ text: String) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        monitor.ignoreCurrentChangeCount()
+    }
+
+    // MARK: - Text recognition (OCR)
+
+    private var textRecognitionQueue: [UUID] = []
+    private var isRecognizingText = false
+
+    /// Reads text in every image that hasn't been read yet, newest first, one at a time.
+    public func recognizeMissingText() {
+        enqueueTextRecognition(items.filter(\.needsTextRecognition).map(\.id), first: false)
+    }
+
+    private func enqueueTextRecognition(_ ids: [UUID], first: Bool) {
+        guard PreferencesService.shared.recognizeTextInImages else { return }
+        let newIDs = ids.filter { !textRecognitionQueue.contains($0) }
+        if first {
+            textRecognitionQueue.insert(contentsOf: newIDs, at: 0)
+        } else {
+            textRecognitionQueue.append(contentsOf: newIDs)
+        }
+        guard !isRecognizingText, !textRecognitionQueue.isEmpty else { return }
+        isRecognizingText = true
+        Task { await processTextRecognitionQueue() }
+    }
+
+    private func processTextRecognitionQueue() async {
+        defer { isRecognizingText = false }
+        while !textRecognitionQueue.isEmpty, PreferencesService.shared.recognizeTextInImages {
+            let id = textRecognitionQueue.removeFirst()
+            guard let item = items.first(where: { $0.id == id }), item.needsTextRecognition,
+                  let fileName = item.imageFileName else { continue }
+            // Runs off the main thread; nil means the image couldn't be read, so it's retried next launch.
+            guard let text = await TextRecognitionService.recognizeText(in: storage.imageURL(for: fileName)),
+                  let index = items.firstIndex(where: { $0.id == id }) else { continue }
+            items[index].recognizedText = text
+            scheduleSave()
+        }
+    }
+
+    /// Waits until queued text recognition finishes (used by tests).
+    public func waitForTextRecognition() async {
+        while isRecognizingText {
+            try? await Task.sleep(for: .milliseconds(50))
         }
     }
 

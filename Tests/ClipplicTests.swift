@@ -43,6 +43,7 @@ final class ClipplicTestRunner {
         await runUnitTests()
         await runClipboardTests()
         await runPerformanceTests()
+        await runTextToolsTests()
 
         print("\n=======================================================")
         print("📊 SUMMARY: \(passed) passed, \(failed) failed")
@@ -348,6 +349,95 @@ final class ClipplicTestRunner {
 
         // Reset history limit back to default
         PreferencesService.shared.historyLimit = 500
+        print("")
+    }
+}
+
+// MARK: - 4. OCR & Text Tools
+extension ClipplicTestRunner {
+    func runTextToolsTests() async {
+        print("🔤 4. OCR & TEXT TOOLS")
+        print("---------------------------------------------")
+
+        // Transforms
+        assert(TextTransform.trimWhitespace.apply(to: "  hello  \nworld \n\n\n\nend  ") == "hello\nworld\n\nend", "Trim: ends, trailing spaces, extra blank lines")
+        assert(TextTransform.trimWhitespace.apply(to: "clean") == nil, "Trim: nothing to change returns nil")
+        assert(TextTransform.joinLines.apply(to: "line one\n  line two\n\nthree") == "line one line two three", "Single line: joins PDF-style lines")
+        assert(TextTransform.uppercase.apply(to: "Hello") == "HELLO" && TextTransform.lowercase.apply(to: "Hello") == "hello", "Case: upper and lower")
+        assert(TextTransform.titleCase.apply(to: "hello big world") == "Hello Big World", "Case: title case")
+        let pretty = TextTransform.formatJSON.apply(to: #"{"a":[1,2],"b":"x/y"}"#)
+        assert(pretty?.contains("\n") == true && pretty?.contains("x/y") == true, "JSON: pretty-prints without escaping slashes")
+        assert(TextTransform.formatJSON.apply(to: "{not json") == nil && TextTransform.formatJSON.apply(to: "42") == nil, "JSON: ignores non-JSON")
+        let cleaned = TextTransform.cleanLinks.apply(to: "see https://shop.example/item?id=7&utm_source=x&fbclid=abc and https://a.example/?si=1")
+        assert(cleaned == "see https://shop.example/item?id=7 and https://a.example/", "Clean links: strips tracking, keeps real parameters")
+        assert(TextTransform.cleanLinks.apply(to: "https://example.com/?q=swift") == nil, "Clean links: leaves untracked links alone")
+        let menu = TextTransform.available(for: #"{"k": 1}"#)
+        assert(menu.contains(.formatJSON) && !menu.contains(.cleanLinks) && !menu.contains(.joinLines), "Menu: offers only fitting transforms")
+        let huge = String(repeating: "word ", count: 400_000)
+        let menuStart = CFAbsoluteTimeGetCurrent()
+        _ = TextTransform.available(for: huge)
+        let menuMs = (CFAbsoluteTimeGetCurrent() - menuStart) * 1000
+        assert(menuMs < 150, "Menu: checks on a 2 MB clip are fast (\(String(format: "%.1f", menuMs)) ms)")
+
+        // Older history without recognizedText still loads
+        let legacyJSON = #"[{"id":"6F1A2B3C-0000-4000-8000-000000000001","contentType":"image","imageFileName":"x.png","createdAt":"2026-01-01T00:00:00Z","isPinned":false,"isSensitive":false,"contentHash":"img:x"}]"#
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let legacy = try? decoder.decode([ClipboardItem].self, from: Data(legacyJSON.utf8))
+        assert(legacy?.first?.recognizedText == nil && legacy?.first?.needsTextRecognition == true, "History: old files load and get queued for OCR")
+
+        // OCR on a generated image
+        let phrase = "Clipplic OCR Test 2026"
+        let image = NSImage(size: NSSize(width: 900, height: 220), flipped: false) { rect in
+            NSColor.white.setFill()
+            rect.fill()
+            (phrase as NSString).draw(at: NSPoint(x: 40, y: 80), withAttributes: [.font: NSFont.systemFont(ofSize: 56, weight: .semibold), .foregroundColor: NSColor.black])
+            return true
+        }
+        guard let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+              let png = rep.representation(using: .png, properties: [:]) else {
+            assert(false, "OCR: could not render test image")
+            return
+        }
+
+        let storage = createIsolatedStorage()
+        PreferencesService.shared.recognizeTextInImages = true
+        let manager = ClipboardManager(storage: storage)
+        let id = UUID()
+        // handleNewCopiedItem saves the PNG as "<id>.png", matching imageFileName.
+        let stored = ClipboardItem(id: id, contentType: .image, imageFileName: "\(id.uuidString).png", contentHash: "img:ocr-test")
+        let ocrStart = CFAbsoluteTimeGetCurrent()
+        manager.handleNewCopiedItem(stored, imageData: png)
+        await manager.waitForTextRecognition()
+        let ocrMs = (CFAbsoluteTimeGetCurrent() - ocrStart) * 1000
+        let recognized = manager.items.first(where: { $0.id == id })?.recognizedText ?? ""
+        assert(recognized.localizedCaseInsensitiveContains("Clipplic") && recognized.contains("2026"), "OCR: reads text from a copied image (\(String(format: "%.0f", ocrMs)) ms): \"\(recognized)\"")
+
+        manager.searchText = "ocr test"
+        assert(manager.filteredItems.contains(where: { $0.id == id }), "Search: finds images by the text inside them")
+        manager.searchText = ""
+
+        manager.saveNow()
+        assert(!recognized.isEmpty && storage.load().first(where: { $0.id == id })?.recognizedText == recognized, "OCR: recognized text is saved to history")
+
+        // Images already in history get read when the app starts
+        let backfillStorage = createIsolatedStorage()
+        let oldId = UUID()
+        _ = backfillStorage.saveImageData(png, id: oldId)
+        backfillStorage.save(items: [ClipboardItem(id: oldId, contentType: .image, imageFileName: "\(oldId.uuidString).png", contentHash: "img:old")])
+        let relaunched = ClipboardManager(storage: backfillStorage)
+        await relaunched.waitForTextRecognition()
+        let backfilled = relaunched.items.first(where: { $0.id == oldId })?.recognizedText ?? ""
+        assert(backfilled.localizedCaseInsensitiveContains("Clipplic"), "OCR: reads images already in history at launch")
+
+        // Disabled setting skips OCR
+        PreferencesService.shared.recognizeTextInImages = false
+        let second = ClipboardItem(contentType: .image, imageFileName: "skip.png", contentHash: "img:ocr-off")
+        manager.handleNewCopiedItem(second, imageData: png)
+        await manager.waitForTextRecognition()
+        assert(manager.items.first(where: { $0.contentHash == "img:ocr-off" })?.recognizedText == nil, "OCR: turned off means images are not read")
+        PreferencesService.shared.recognizeTextInImages = true
+
         print("")
     }
 }
