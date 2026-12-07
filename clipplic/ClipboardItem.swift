@@ -31,6 +31,8 @@ public struct ClipboardItem: Identifiable, Codable, Equatable, Hashable, Sendabl
     public let sourceAppName: String?
     public let sourceAppBundleID: String?
     public let contentHash: String
+    /// Text found in an image by Vision. nil means not read yet; "" means the image has no text.
+    public var recognizedText: String?
 
     public init(
         id: UUID = UUID(),
@@ -47,7 +49,8 @@ public struct ClipboardItem: Identifiable, Codable, Equatable, Hashable, Sendabl
         isSensitive: Bool = false,
         sourceAppName: String? = nil,
         sourceAppBundleID: String? = nil,
-        contentHash: String? = nil
+        contentHash: String? = nil,
+        recognizedText: String? = nil
     ) {
         self.id = id
         self.contentType = contentType
@@ -63,6 +66,7 @@ public struct ClipboardItem: Identifiable, Codable, Equatable, Hashable, Sendabl
         self.isSensitive = isSensitive
         self.sourceAppName = sourceAppName
         self.sourceAppBundleID = sourceAppBundleID
+        self.recognizedText = recognizedText
 
         if let hash = contentHash {
             self.contentHash = hash
@@ -195,6 +199,27 @@ public struct ClipboardItem: Identifiable, Codable, Equatable, Hashable, Sendabl
 }
 
 extension ClipboardItem {
+    /// Text recognized in an image, when there is any.
+    public var imageText: String? {
+        guard contentType == .image, let text = recognizedText,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return text
+    }
+
+    /// Whether this image still needs a text-recognition pass.
+    public var needsTextRecognition: Bool {
+        contentType == .image && recognizedText == nil && imageFileName != nil && !isSensitive
+    }
+
+    /// Text that "Paste As…" transforms work on: the item's own text, never images or secrets.
+    public var transformableText: String? {
+        guard !isSensitive else { return nil }
+        switch contentType {
+        case .text, .code, .url, .rtf: return textContent
+        case .image, .file: return nil
+        }
+    }
+
     /// True when the item carries formatting that "Paste as Plain Text" would remove.
     public var hasRichText: Bool {
         rtfData != nil && textContent != nil

@@ -26,6 +26,7 @@ public final class PreferencesService {
     private let kHotkeyModifiers = "clipplic_hotkey_modifiers"
     private let kAutoCopyScreenshots = "clipplic_auto_copy_screenshots"
     private let kInstantScreenshots = "clipplic_instant_screenshots"
+    private let kRecognizeTextInImages = "clipplic_recognize_text_in_images"
     public static let knownPasswordManagerBundleIDs: [String] = [
         "com.agilebits.onepassword",
         "com.agilebits.onepassword7",
@@ -84,6 +85,13 @@ public final class PreferencesService {
         }
     }
 
+    /// Read text in screenshots and copied images with Vision, on this Mac.
+    public var recognizeTextInImages: Bool {
+        didSet {
+            defaults.set(recognizeTextInImages, forKey: kRecognizeTextInImages)
+        }
+    }
+
     public var shortcut: HotkeyShortcut {
         didSet {
             defaults.set(shortcut.keyCode, forKey: kHotkeyKeyCode)
@@ -132,6 +140,12 @@ public final class PreferencesService {
             self.autoPasteOnEnter = defaults.bool(forKey: kAutoPasteOnEnter)
         } else {
             self.autoPasteOnEnter = true
+        }
+
+        if defaults.object(forKey: kRecognizeTextInImages) != nil {
+            self.recognizeTextInImages = defaults.bool(forKey: kRecognizeTextInImages)
+        } else {
+            self.recognizeTextInImages = true
         }
 
         if defaults.object(forKey: kAutoCopyScreenshots) != nil {

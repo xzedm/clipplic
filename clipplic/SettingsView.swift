@@ -157,6 +157,20 @@ struct SettingsView: View {
                     Divider()
                         .opacity(0.4)
 
+                    Toggle("Recognize text in screenshots and images", isOn: $prefs.recognizeTextInImages)
+                        .toggleStyle(.checkbox)
+                        .font(.system(size: 13))
+                        .onChange(of: prefs.recognizeTextInImages) { _, enabled in
+                            if enabled { manager.recognizeMissingText() }
+                        }
+
+                    Text("Search finds words inside images, and you can copy the text out. Runs on your Mac with Apple's Vision framework; nothing is uploaded.")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+
+                    Divider()
+                        .opacity(0.4)
+
                     Toggle("Instant capture (Disable floating thumbnail delay)", isOn: $prefs.instantScreenshots)
                         .toggleStyle(.checkbox)
                         .font(.system(size: 13))

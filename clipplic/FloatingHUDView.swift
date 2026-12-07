@@ -18,6 +18,7 @@ struct FloatingHUDView: View {
     @State private var localKeyMonitor: Any?
     @State private var hoveredItemId: UUID?
     @State private var showingClearConfirmation = false
+    @State private var copiedImageTextItemId: UUID?
 
     private var items: [ClipboardItem] { manager.filteredItems }
 
@@ -194,6 +195,11 @@ struct FloatingHUDView: View {
                 if item.hasRichText {
                     Button("Paste as Plain Text (⇧↵)") { pasteItem(item, plainText: true) }
                 }
+                TextActionMenuItems(
+                    item: item,
+                    onPasteText: { pasteText($0) },
+                    onCopyText: { manager.copyText($0) }
+                )
                 Button(item.isPinned ? "Unpin (⌘P)" : "Pin (⌘P)") {
                     togglePin(item)
                 }
@@ -240,6 +246,8 @@ struct FloatingHUDView: View {
                             },
                             onPaste: { pasteItem(item) },
                             onPastePlainText: { pasteItem(item, plainText: true) },
+                            onPasteText: { pasteText($0) },
+                            onCopyText: { manager.copyText($0) },
                             onQuickLook: {
                                 selectedItemId = item.id
                                 togglePreview()
@@ -356,6 +364,8 @@ struct FloatingHUDView: View {
                     }
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+
+                    imageTextPanel(for: item)
                 }
             } else {
                 Text("Image unavailable").foregroundStyle(.secondary)
@@ -439,6 +449,50 @@ struct FloatingHUDView: View {
     }
 
     // MARK: - Helpers & Actions
+    @ViewBuilder
+    private func imageTextPanel(for item: ClipboardItem) -> some View {
+        if let text = item.imageText {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Label("Text in image", systemImage: "text.viewfinder")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(copiedImageTextItemId == item.id ? "Copied" : "Copy Text") {
+                        manager.copyText(text)
+                        copiedImageTextItemId = item.id
+                    }
+                    .buttonStyle(.link)
+                    .font(.system(size: 11))
+                    Button("Paste Text") { pasteText(text) }
+                        .buttonStyle(.link)
+                        .font(.system(size: 11))
+                }
+                ScrollView {
+                    Text(text)
+                        .font(.system(size: 12))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 110)
+            }
+            .padding(10)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        } else if item.needsTextRecognition && PreferencesService.shared.recognizeTextInImages {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text("Reading text…")
+            }
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func pasteText(_ text: String) {
+        PasteService.shared.pasteText(text, manager: manager)
+    }
+
     private func pasteItem(_ item: ClipboardItem, plainText: Bool = false) {
         PasteService.shared.restoreAndPaste(item: item, manager: manager, autoPaste: true, plainText: plainText)
     }
@@ -600,6 +654,8 @@ struct HUDItemRow: View {
     let onSelect: () -> Void
     let onPaste: () -> Void
     let onPastePlainText: () -> Void
+    let onPasteText: (String) -> Void
+    let onCopyText: (String) -> Void
     let onQuickLook: () -> Void
     let onTogglePin: () -> Void
     let onDelete: () -> Void
@@ -628,6 +684,14 @@ struct HUDItemRow: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+
+                if item.imageText != nil {
+                    Image(systemName: "text.viewfinder")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .help("Has text: search finds it, right-click to copy it")
+                        .accessibilityLabel("Contains text")
+                }
 
                 if item.isPinned || isHovered || isSelected {
                     Button(action: onTogglePin) {
@@ -660,6 +724,7 @@ struct HUDItemRow: View {
             if item.hasRichText {
                 Button("Paste as Plain Text (⇧↵)", action: onPastePlainText)
             }
+            TextActionMenuItems(item: item, onPasteText: onPasteText, onCopyText: onCopyText)
             Button("Preview (Space)", action: onQuickLook)
             Button(item.isPinned ? "Unpin (⌘P)" : "Pin (⌘P)", action: onTogglePin)
             if item.contentType == .image, let fileName = item.imageFileName {
@@ -695,6 +760,37 @@ struct HUDItemRow: View {
             Image(systemName: item.systemImageName)
                 .font(.system(size: 17, weight: .regular))
                 .foregroundStyle(.secondary)
+        }
+    }
+}
+
+// MARK: - Text actions menu
+
+/// "Paste As…" transforms for text items and "Copy/Paste Text from Image" for images with text.
+struct TextActionMenuItems: View {
+    let item: ClipboardItem
+    let onPasteText: (String) -> Void
+    let onCopyText: (String) -> Void
+
+    var body: some View {
+        if let text = item.transformableText {
+            let transforms = TextTransform.available(for: text)
+            if !transforms.isEmpty {
+                Menu("Paste As…") {
+                    ForEach(transforms) { transform in
+                        Button {
+                            // The menu uses quick checks; fall back to the original if nothing changes.
+                            onPasteText(transform.apply(to: text) ?? text)
+                        } label: {
+                            Label(transform.title, systemImage: transform.systemImageName)
+                        }
+                    }
+                }
+            }
+        }
+        if let imageText = item.imageText {
+            Button("Paste Text from Image") { onPasteText(imageText) }
+            Button("Copy Text from Image") { onCopyText(imageText) }
         }
     }
 }

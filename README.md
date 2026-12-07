@@ -43,6 +43,21 @@
 * **Fast Screenshot Paste (Instant `⌘V`):** Newly captured screenshots are automatically copied to the system clipboard in universal formats (`public.png`, `public.tiff`, and file URL). You can immediately press **`⌘V`** in Telegram, Slack, Discord, Chrome, Figma, or Notes to paste the screenshot without touching `⌘⇧V`.
 * **Image Thumbnails:** Compact thumbnails in the history list and a larger, aspect-fit preview on demand.
 
+### 3a. 🔤 Text in Screenshots (OCR)
+* Clipplic reads the text in screenshots and copied images using Apple's Vision framework, entirely on your Mac. Nothing is uploaded.
+* **Search finds words inside images:** type part of an error message to find the screenshot it came from.
+* Copy or paste the text out of an image from its preview, the right-click menu, or the ••• menu. Images with text show a small text icon.
+* Mixed languages (for example English and Russian) are detected automatically. Turn it off in Settings → General → Screenshots.
+
+### 3b. ✂️ Paste As… (Text Tools)
+* Right-click a text item (or use the ••• menu) and choose **Paste As…** to paste a cleaned-up version without changing your history:
+  * **Trimmed:** removes extra spaces and blank lines.
+  * **Clean Link:** strips tracking codes such as `utm_source`, `fbclid`, and `gclid` from links.
+  * **Single Line:** joins lines, handy for text copied from PDFs.
+  * **Formatted JSON:** pretty-prints JSON.
+  * **UPPERCASE**, **lowercase**, and **Title Case**.
+* Only the options that fit the selected text are shown.
+
 ### 4. 👁️ Spacebar Preview
 * Tap **`Spacebar`** on a highlighted item to open its preview. Press Space or Esc to return to history.
 * Displays image geometry ($W \times H\text{ px}$), exact file sizes, and file system paths.

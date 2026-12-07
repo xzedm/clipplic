@@ -28,7 +28,16 @@ public final class PasteService {
 
         // 1. Copy item to pasteboard
         manager.copyToClipboard(item, plainText: plainText)
+        finishPaste(autoPaste: shouldAutoPaste)
+    }
 
+    /// Pastes text that isn't a history item, such as a "Paste As…" result or text read from an image.
+    public func pasteText(_ text: String, manager: ClipboardManager, autoPaste: Bool = true) {
+        manager.copyText(text)
+        finishPaste(autoPaste: autoPaste)
+    }
+
+    private func finishPaste(autoPaste shouldAutoPaste: Bool) {
         // 2. Hide HUD window
         FloatingPanelController.shared.hide()
 
