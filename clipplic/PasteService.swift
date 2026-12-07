@@ -25,6 +25,8 @@ public final class PasteService {
 
     public func restoreAndPaste(item: ClipboardItem, manager: ClipboardManager, autoPaste: Bool? = nil, plainText: Bool = false) {
         let shouldAutoPaste = autoPaste ?? PreferencesService.shared.autoPasteOnEnter
+        // A normal paste replaces whatever a running paste stack put on the clipboard.
+        PasteStackService.shared.stop()
 
         // 1. Copy item to pasteboard
         manager.copyToClipboard(item, plainText: plainText)
@@ -47,6 +49,12 @@ public final class PasteService {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
             self.simulatePasteCommand()
         }
+    }
+
+    /// Hides the HUD and brings back the app the user was in, without pasting.
+    public func returnToPreviousApp() {
+        FloatingPanelController.shared.hide()
+        previousApp?.activate()
     }
 
     public func simulatePasteCommand() {

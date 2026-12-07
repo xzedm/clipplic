@@ -16,6 +16,12 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         super.init()
     }
 
+    func show(tab: SettingsView.SettingsTab, snippetId: UUID? = nil) {
+        SettingsRouter.shared.tab = tab
+        SettingsRouter.shared.selectedSnippetId = snippetId
+        show()
+    }
+
     public func show() {
         if let existing = window {
             existing.makeKeyAndOrderFront(nil)
