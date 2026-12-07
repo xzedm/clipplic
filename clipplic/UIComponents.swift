@@ -143,8 +143,8 @@ struct HUDBackgroundModifier: ViewModifier {
             content
                 // A light tint keeps text readable over busy wallpapers while the desktop still shows through.
                 .background(Color(nsColor: .windowBackgroundColor).opacity(0.3))
+                .background(LiquidGlassBackground(cornerRadius: cornerRadius))
                 .clipShape(shape)
-                .glassEffect(.regular, in: shape)
         case .frosted:
             content
                 .background(HUDGlassBackground(cornerRadius: cornerRadius))
@@ -162,6 +162,23 @@ struct HUDBackgroundModifier: ViewModifier {
 extension View {
     func hudBackground(_ style: HUDBackgroundStyle, cornerRadius: CGFloat = 16) -> some View {
         modifier(HUDBackgroundModifier(style: style, cornerRadius: cornerRadius))
+    }
+}
+
+/// AppKit's Liquid Glass view. Unlike SwiftUI's `.glassEffect`, which fills the panel's whole square
+/// window in a borderless panel (a faint square shows past the rounded corners), it keeps to its corner radius.
+struct LiquidGlassBackground: NSViewRepresentable {
+    var cornerRadius: CGFloat = 16
+
+    func makeNSView(context: Context) -> NSGlassEffectView {
+        let view = NSGlassEffectView()
+        view.style = .regular
+        view.cornerRadius = cornerRadius
+        return view
+    }
+
+    func updateNSView(_ nsView: NSGlassEffectView, context: Context) {
+        nsView.cornerRadius = cornerRadius
     }
 }
 
