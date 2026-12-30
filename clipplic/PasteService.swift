@@ -34,7 +34,20 @@ public final class PasteService {
         // 2. Hide HUD window
         FloatingPanelController.shared.hide()
 
-        guard shouldAutoPaste, let targetApp = previousApp else { return }
+        guard shouldAutoPaste else { return }
+        pasteIntoPreviousApp()
+    }
+
+    /// Pastes a generated password. It skips history and leaves the clipboard after a while.
+    public func restoreAndPaste(secret: String) {
+        PasteStackService.shared.stop()
+        SecretClipboard.shared.copy(secret)
+        FloatingPanelController.shared.hide()
+        pasteIntoPreviousApp()
+    }
+
+    private func pasteIntoPreviousApp() {
+        guard let targetApp = previousApp else { return }
 
         // Verify accessibility permission before attempting to simulate paste
         guard Self.isAccessibilityPermissionGranted else {

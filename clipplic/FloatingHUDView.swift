@@ -12,6 +12,7 @@ struct FloatingHUDView: View {
 
     @Environment(ClipboardManager.self) private var manager
     private let preferences = PreferencesService.shared
+    private let generator = PasswordGeneratorModel.shared
     @State private var selectedItemId: UUID?
     @State private var isShowingQuickLook = false
     @State private var isExpanded = false
@@ -34,6 +35,85 @@ struct FloatingHUDView: View {
     }
 
     var body: some View {
+        ZStack {
+            if generator.isPresented {
+                PasswordGeneratorView(model: generator)
+            } else {
+                clipboardContent
+            }
+        }
+        .frame(width: isExpanded ? Self.expandedPanelWidth : Self.panelWidth, height: Self.panelHeight)
+        .hudBackground(preferences.hudBackgroundStyle)
+        .confirmationDialog(
+            "Clear unpinned items from history?",
+            isPresented: $showingClearConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Clear Unpinned History", role: .destructive) {
+                manager.clearHistory(includingPinned: false)
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog(
+            "Delete the snippet “\(snippetPendingDeletion?.previewTitle ?? "")”?",
+            isPresented: Binding(get: { snippetPendingDeletion != nil }, set: { if !$0 { snippetPendingDeletion = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Delete Snippet", role: .destructive) {
+                if let item = snippetPendingDeletion {
+                    let index = items.firstIndex(where: { $0.id == item.id }) ?? 0
+                    manager.snippets.delete(id: item.id)
+                    selectedItemId = items.isEmpty ? nil : items[min(index, items.count - 1)].id
+                }
+                snippetPendingDeletion = nil
+            }
+            Button("Cancel", role: .cancel) { snippetPendingDeletion = nil }
+        }
+        .onAppear {
+            isSearchFieldFocused = true
+            selectedItemId = selectedItem?.id
+            startLocalKeyboardMonitoring()
+        }
+        .onDisappear { stopLocalKeyboardMonitoring() }
+        .onChange(of: generator.isPresented) { _, presented in
+            isShowingQuickLook = false
+            editingItemId = nil
+            isSearchFieldFocused = !presented
+        }
+        .onChange(of: preferences.hudBackgroundStyle) { _, style in
+            FloatingPanelController.shared.applyBackgroundStyle(style)
+        }
+        .onChange(of: isExpanded) { _, expanded in
+            FloatingPanelController.shared.setWidth(expanded ? Self.expandedPanelWidth : Self.panelWidth)
+        }
+        .onChange(of: manager.searchText) { _, _ in
+            selectedItemId = items.first?.id
+            isShowingQuickLook = false
+        }
+        .onChange(of: selectedItemId) { _, id in
+            if editingItemId != nil && editingItemId != id { editingItemId = nil }
+        }
+        .onChange(of: isShowingQuickLook) { _, showing in
+            if !showing && !isExpanded { editingItemId = nil }
+        }
+        .onChange(of: manager.showingSnippets) { _, _ in
+            selectedItemId = items.first?.id
+            isShowingQuickLook = false
+            stackIds = []
+        }
+        .onChange(of: manager.selectedTypeFilter) { _, _ in
+            selectedItemId = items.first?.id
+            isShowingQuickLook = false
+        }
+        .onChange(of: items.map(\.id)) { _, ids in
+            stackIds.removeAll { !ids.contains($0) }
+            if let selectedItemId, ids.contains(selectedItemId) { return }
+            selectedItemId = ids.first
+            if ids.isEmpty { isShowingQuickLook = false }
+        }
+    }
+
+    private var clipboardContent: some View {
         VStack(spacing: 0) {
             searchHeader
                 .padding(.horizontal, 16)
@@ -70,70 +150,6 @@ struct FloatingHUDView: View {
             footer
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-        }
-        .frame(width: isExpanded ? Self.expandedPanelWidth : Self.panelWidth, height: Self.panelHeight)
-        .hudBackground(preferences.hudBackgroundStyle)
-        .confirmationDialog(
-            "Clear unpinned items from history?",
-            isPresented: $showingClearConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Clear Unpinned History", role: .destructive) {
-                manager.clearHistory(includingPinned: false)
-            }
-            Button("Cancel", role: .cancel) {}
-        }
-        .confirmationDialog(
-            "Delete the snippet “\(snippetPendingDeletion?.previewTitle ?? "")”?",
-            isPresented: Binding(get: { snippetPendingDeletion != nil }, set: { if !$0 { snippetPendingDeletion = nil } }),
-            titleVisibility: .visible
-        ) {
-            Button("Delete Snippet", role: .destructive) {
-                if let item = snippetPendingDeletion {
-                    let index = items.firstIndex(where: { $0.id == item.id }) ?? 0
-                    manager.snippets.delete(id: item.id)
-                    selectedItemId = items.isEmpty ? nil : items[min(index, items.count - 1)].id
-                }
-                snippetPendingDeletion = nil
-            }
-            Button("Cancel", role: .cancel) { snippetPendingDeletion = nil }
-        }
-        .onAppear {
-            isSearchFieldFocused = true
-            selectedItemId = selectedItem?.id
-            startLocalKeyboardMonitoring()
-        }
-        .onDisappear { stopLocalKeyboardMonitoring() }
-        .onChange(of: preferences.hudBackgroundStyle) { _, style in
-            FloatingPanelController.shared.applyBackgroundStyle(style)
-        }
-        .onChange(of: isExpanded) { _, expanded in
-            FloatingPanelController.shared.setWidth(expanded ? Self.expandedPanelWidth : Self.panelWidth)
-        }
-        .onChange(of: manager.searchText) { _, _ in
-            selectedItemId = items.first?.id
-            isShowingQuickLook = false
-        }
-        .onChange(of: selectedItemId) { _, id in
-            if editingItemId != nil && editingItemId != id { editingItemId = nil }
-        }
-        .onChange(of: isShowingQuickLook) { _, showing in
-            if !showing && !isExpanded { editingItemId = nil }
-        }
-        .onChange(of: manager.showingSnippets) { _, _ in
-            selectedItemId = items.first?.id
-            isShowingQuickLook = false
-            stackIds = []
-        }
-        .onChange(of: manager.selectedTypeFilter) { _, _ in
-            selectedItemId = items.first?.id
-            isShowingQuickLook = false
-        }
-        .onChange(of: items.map(\.id)) { _, ids in
-            stackIds.removeAll { !ids.contains($0) }
-            if let selectedItemId, ids.contains(selectedItemId) { return }
-            selectedItemId = ids.first
-            if ids.isEmpty { isShowingQuickLook = false }
         }
     }
 
@@ -176,6 +192,19 @@ struct FloatingHUDView: View {
             .help(isExpanded ? "Switch to compact HUD" : "Expand HUD with automatic preview")
             .accessibilityLabel(isExpanded ? "Collapse HUD" : "Expand HUD with preview")
             .accessibilityValue(isExpanded ? "Expanded" : "Compact")
+
+            Button {
+                generator.present()
+            } label: {
+                Image(systemName: "key")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 32, height: 32)
+                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 7))
+            }
+            .buttonStyle(.plain)
+            .help("Generate a password (⌘G)")
+            .accessibilityLabel("Generate a password")
 
             actionsMenu
         }
@@ -268,6 +297,7 @@ struct FloatingHUDView: View {
                 Button("New Snippet…") { openSnippetSettings(nil) }
                 Divider()
             }
+            Button("Generate Password… (⌘G)") { generator.present() }
             Picker("Background", selection: Bindable(preferences).hudBackgroundStyle) {
                 ForEach(HUDBackgroundStyle.allCases) { style in
                     Text(style.title).tag(style)
@@ -732,6 +762,8 @@ struct FloatingHUDView: View {
                   !showingClearConfirmation,
                   snippetPendingDeletion == nil else { return event }
 
+            if generator.isPresented { return handleGeneratorKey(event) }
+
             // While editing, the text editor gets every key except these.
             if editingItemId != nil {
                 let command = event.modifierFlags.contains(.command)
@@ -754,6 +786,12 @@ struct FloatingHUDView: View {
             if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers?.lowercased() == "e",
                let item = selectedItem, canEdit(item) {
                 startEditing(item)
+                return nil
+            }
+
+            // Command + G: password generator.
+            if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers?.lowercased() == "g" {
+                generator.present()
                 return nil
             }
 
@@ -853,6 +891,28 @@ struct FloatingHUDView: View {
 
             return event
         }
+    }
+
+    private func handleGeneratorKey(_ event: NSEvent) -> NSEvent? {
+        switch event.keyCode {
+        case 53: // Escape
+            generator.dismiss()
+            return nil
+        case 36: // Return
+            generator.paste()
+            return nil
+        default:
+            break
+        }
+        guard event.modifierFlags.contains(.command) else { return event }
+        switch event.charactersIgnoringModifiers?.lowercased() {
+        case "c": generator.copy()
+        case "r": generator.regenerate()
+        case "g": generator.dismiss()
+        case ",": openSettings()
+        default: return event
+        }
+        return nil
     }
 
     /// Text shown in Quick Look: masks secrets and caps length so

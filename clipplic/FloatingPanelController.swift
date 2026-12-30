@@ -110,6 +110,7 @@ public final class FloatingPanelController: NSObject, NSWindowDelegate {
         stopMonitoringOutsideClicks()
         panel.orderOut(nil)
         isVisible = false
+        PasswordGeneratorModel.shared.dismiss()
         onDismiss?()
     }
 
