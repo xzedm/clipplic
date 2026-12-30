@@ -50,6 +50,7 @@ final class ClipplicTestRunner {
         await runScreenshotWatcherTests()
         runHUDTests()
         runFeatureTests()
+        await runPasswordTests()
 
         print("\n=======================================================")
         print("📊 SUMMARY: \(passed) passed, \(failed) failed")
@@ -546,6 +547,72 @@ final class ClipplicTestRunner {
         let snippetProvider = ItemDragProvider.provider(for: ClipboardItem.displayItem(for: Snippet(title: "d", text: "{clipboard}!")), storage: sensitiveManager.storage)
         assert(!snippetProvider.registeredTypeIdentifiers.isEmpty, "Drag: snippets drag as text")
         print("")
+    }
+
+    private func runPasswordTests() async {
+        print("▶ Password generator")
+        var options = PasswordOptions()
+        let samples = (0..<2000).map { _ in PasswordGenerator.generate(options) }
+        let groups = PasswordGenerator.groups(for: options)
+        assert(samples.allSatisfy { $0.count == 20 }, "Password: has the chosen length")
+        assert(samples.allSatisfy { p in groups.allSatisfy { g in p.contains(where: g.contains) } }, "Password: has every chosen group")
+        assert(samples.allSatisfy { !$0.contains(where: PasswordGenerator.lookAlikes.contains) }, "Password: no look-alikes")
+        assert(Set(samples).count == samples.count, "Password: no repeats in 2000")
+        let alphabet = Set(groups.flatMap { $0 })
+        assert(Set(samples.joined()) == alphabet, "Password: uses the whole alphabet")
+        options.length = 8
+        assert((0..<500).allSatisfy { _ in
+            let p = PasswordGenerator.generate(options)
+            return p.count == 8 && groups.allSatisfy { g in p.contains(where: g.contains) }
+        }, "Password: shortest length still has every group")
+
+        options.includesNumbers = false
+        options.includesSymbols = false
+        options.avoidsLookAlikes = false
+        assert((0..<200).allSatisfy { _ in PasswordGenerator.generate(options).allSatisfy(\.isLetter) }, "Password: numbers and symbols can be off")
+        // 52^8 minus all-lowercase and all-uppercase strings.
+        let expected = log2(pow(52.0, 8) - 2 * pow(26.0, 8))
+        assert(abs(PasswordGenerator.entropyBits(options) - expected) < 0.001, "Password: strength is exact")
+
+        options.length = 1000
+        assert(PasswordGenerator.generate(options).count == 64, "Password: out-of-range length is clamped")
+
+        options.style = .words
+        options.wordCount = 7
+        let phrase = PasswordGenerator.generate(options).split(separator: "-").map(String.init)
+        assert(phrase.count == 7 && phrase.allSatisfy(PasswordWordList.words.contains), "Password: word style (\(phrase.count) words)")
+        assert(Set(PasswordWordList.words).count == PasswordWordList.words.count && PasswordWordList.words.count > 900, "Password: word list has no duplicates")
+        assert(PasswordGenerator.Strength(bits: PasswordGenerator.entropyBits(options)) == .strong, "Password: 7 words is strong")
+
+        // The user's own clipboard is not touched: this uses a private pasteboard.
+        let board = NSPasteboard(name: .init("clipplic-tests-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        let secret = SecretClipboard(pasteboard: board, lifetime: .milliseconds(150))
+        var writes = 0
+        secret.onWrite = { writes += 1 }
+        secret.copy("s3cret")
+        assert(board.string(forType: .string) == "s3cret" && writes == 1, "Secret copy: is on the clipboard and reported to the monitor")
+        assert(board.types?.contains(.init("org.nspasteboard.ConcealedType")) == true, "Secret copy: is marked concealed")
+        try? await Task.sleep(for: .milliseconds(500))
+        assert(board.string(forType: .string) == nil && writes == 2, "Secret copy: is removed after its lifetime")
+        secret.copy("s3cret")
+        board.clearContents()
+        board.setString("later copy", forType: .string)
+        try? await Task.sleep(for: .milliseconds(500))
+        assert(board.string(forType: .string) == "later copy", "Secret copy: a later copy is left alone")
+
+        let suite = "clipplic-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = PasswordGeneratorModel(defaults: defaults)
+        model.present()
+        let first = model.password
+        model.options.length = 32
+        assert(first.count == 20 && model.password.count == 32, "Generator: changing options makes a new password")
+        let stored = defaults.persistentDomain(forName: suite)?.description ?? ""
+        model.dismiss()
+        assert(model.password.isEmpty && !stored.contains(first), "Generator: closing forgets the password")
+        assert(PasswordGeneratorModel(defaults: defaults).options.length == 32, "Generator: options are remembered")
     }
 }
 

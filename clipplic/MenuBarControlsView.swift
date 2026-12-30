@@ -29,6 +29,14 @@ struct MenuBarControlsView: View {
             }
         }
 
+        Button {
+            PasteService.shared.recordFrontmostApp()
+            PasswordGeneratorModel.shared.present()
+            FloatingPanelController.shared.show()
+        } label: {
+            Label("Generate Password…", systemImage: "key")
+        }
+
         Toggle("Copy Screenshots Automatically", isOn: Bindable(preferences).autoCopyScreenshots)
 
         Divider()

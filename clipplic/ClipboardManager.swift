@@ -65,6 +65,11 @@ public final class ClipboardManager {
             }
         }
 
+        // Generated passwords must never reach history.
+        SecretClipboard.shared.onWrite = { [weak self] in
+            self?.monitor.ignoreCurrentChangeCount()
+        }
+
         if isMonitoring {
             monitor.start()
             ScreenshotWatcher.shared.start()

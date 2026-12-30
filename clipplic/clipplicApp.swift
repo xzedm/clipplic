@@ -61,5 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // Flush any debounced save so the latest copies are not lost on quit
         ClipboardManager.shared.saveNow()
+        // Nothing would remove a copied password once the app is gone
+        SecretClipboard.shared.clear()
     }
 }
