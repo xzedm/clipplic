@@ -22,9 +22,7 @@ struct PasswordGeneratorView: View {
                 passwordCard
                 controls
                 Spacer(minLength: 0)
-                Text("Not saved anywhere. Store it in your password manager before you move on.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                saveReminder
             }
             .padding(20)
             .frame(maxWidth: 560, maxHeight: .infinity)
@@ -126,6 +124,20 @@ struct PasswordGeneratorView: View {
             .font(.system(size: 13))
         case .words:
             slider("Words", value: $model.options.wordCount, in: PasswordOptions.wordCountRange)
+        }
+    }
+
+    private var saveReminder: some View {
+        HStack(spacing: 12) {
+            Text("Clipplic doesn’t save passwords. Keep this one in your password manager.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            if PasswordGeneratorModel.passwordsAppURL != nil {
+                Button("Copy & Open Passwords") { model.copyAndOpenPasswords() }
+                    .controlSize(.small)
+                    .help("Copies the password and opens Apple Passwords, where you can paste it into a new entry")
+            }
         }
     }
 

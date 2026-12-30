@@ -3,6 +3,7 @@
 //  clipplic
 //
 
+import AppKit
 import Foundation
 import Observation
 
@@ -166,6 +167,17 @@ public final class PasswordGeneratorModel {
         PasteStackService.shared.stop()
         SecretClipboard.shared.copy(password)
         didCopy = true
+    }
+
+    static let passwordsAppURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Passwords")
+
+    /// Copies the password and opens Apple Passwords, so it can be pasted into a new entry there.
+    /// (Apple offers no way for other Mac apps to add the entry themselves.)
+    public func copyAndOpenPasswords() {
+        guard let url = Self.passwordsAppURL else { return }
+        copy()
+        FloatingPanelController.shared.hide()
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
 
     /// Pastes into the app the user came from.

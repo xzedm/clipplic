@@ -57,7 +57,7 @@
 
 ### 7. 🛡️ Privacy Controls & App Blacklisting
 * **Password Manager Protection:** Automatically skips passwords and transient tokens from 1Password, Bitwarden, KeePassXC, and Apple Keychain.
-* **Password Generator (⌘G):** Makes random or word-based passwords. They never enter history, stay on this Mac, are marked for other clipboard apps to skip, and leave the clipboard after 60 seconds.
+* **Password Generator (⌘G):** Makes random or word-based passwords. They never enter history, stay on this Mac, are marked for other clipboard apps to skip, and leave the clipboard after 60 seconds. **Copy & Open Passwords** takes you to Apple Passwords to save one.
 * **Ignored Applications Blacklist:** Exclude specific applications (e.g., Terminal, iTerm2) so sensitive commands or tokens are never recorded.
 
 ### 8. 💾 Storage Management & Retention Rules
