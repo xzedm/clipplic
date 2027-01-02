@@ -141,8 +141,8 @@ struct HUDBackgroundModifier: ViewModifier {
         switch style {
         case .glass:
             content
-                // A light tint keeps text readable over busy wallpapers while the desktop still shows through.
-                .background(Color(nsColor: .windowBackgroundColor).opacity(0.3))
+                // The tint keeps text readable over busy windows while some of the desktop still shows through.
+                .background(Color(nsColor: .windowBackgroundColor).opacity(0.6))
                 .background(LiquidGlassBackground(cornerRadius: cornerRadius))
                 .clipShape(shape)
         case .frosted:
@@ -190,7 +190,9 @@ struct KeyHint: View {
     var body: some View {
         Text(key)
             .font(.system(size: 10, weight: .medium, design: .rounded))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hudSecondary)
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 4)
             .frame(minWidth: 18, minHeight: 16)
             .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
@@ -199,6 +201,37 @@ struct KeyHint: View {
                     .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5)
             }
     }
+}
+
+/// A row of shortcut hints. When space runs out it drops hints from the end instead of cutting words.
+struct KeyHintRow: View {
+    let hints: [(key: String, title: String)]
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach((0...hints.count).reversed(), id: \.self) { count in
+                HStack(spacing: 14) {
+                    ForEach(hints.prefix(count), id: \.key) { hint in
+                        HStack(spacing: 5) {
+                            KeyHint(key: hint.key)
+                            Text(hint.title)
+                                .font(.system(size: 11))
+                                .foregroundStyle(Color.hudSecondary)
+                                .lineLimit(1)
+                                .fixedSize()
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension Color {
+    /// Secondary text in the HUD. The system's `.secondary` is too faint over glass.
+    static let hudSecondary = Color.primary.opacity(0.72)
 }
 
 // MARK: - Relative Time

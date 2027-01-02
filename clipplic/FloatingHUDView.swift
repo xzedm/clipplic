@@ -212,15 +212,15 @@ struct FloatingHUDView: View {
 
     private var filterBar: some View {
         HStack(spacing: 6) {
-            filterButton("All", systemImage: "square.grid.2x2", type: nil)
-            filterButton("Images", systemImage: "photo", type: .image)
-            filterButton("Files", systemImage: "folder", type: .file)
-            filterButton("Text", systemImage: "doc.text", type: .text)
-            filterButton("Links", systemImage: "link", type: .url)
-            filterButton("Code", systemImage: "chevron.left.forwardslash.chevron.right", type: .code)
-            filterButton("Rich text", systemImage: "textformat", type: .rtf)
+            filterButton("All", type: nil)
+            filterButton("Images", type: .image)
+            filterButton("Files", type: .file)
+            filterButton("Text", type: .text)
+            filterButton("Links", type: .url)
+            filterButton("Code", type: .code)
+            filterButton("Rich text", type: .rtf)
             Spacer(minLength: 0)
-            chip("Snippets", systemImage: "text.badge.star", isSelected: manager.showingSnippets,
+            chip("Snippets", isSelected: manager.showingSnippets,
                  help: "Saved snippets: text you paste often") {
                 manager.showingSnippets = true
                 manager.selectedTypeFilter = nil
@@ -232,29 +232,20 @@ struct FloatingHUDView: View {
         .accessibilityLabel("Filter clipboard history")
     }
 
-    private func filterButton(_ title: String, systemImage: String, type: ItemContentType?) -> some View {
-        chip(title, systemImage: systemImage,
-             isSelected: !manager.showingSnippets && manager.selectedTypeFilter == type,
+    private func filterButton(_ title: String, type: ItemContentType?) -> some View {
+        chip(title, isSelected: !manager.showingSnippets && manager.selectedTypeFilter == type,
              help: type == nil ? "Show all clipboard items" : "Show \(title.lowercased())") {
             manager.showingSnippets = false
             manager.selectedTypeFilter = type
         }
     }
 
-    /// Filter chip: the selected one shows its name, the rest only an icon (name on hover).
-    private func chip(_ title: String, systemImage: String, isSelected: Bool, help: String, action: @escaping () -> Void) -> some View {
+    private func chip(_ title: String, isSelected: Bool, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Group {
-                if isSelected {
-                    Label(title, systemImage: systemImage)
-                        .padding(.horizontal, 9)
-                } else {
-                    Image(systemName: systemImage)
-                        .frame(width: 32)
-                }
-            }
-            .font(.system(size: 11.5, weight: .medium))
-            .foregroundStyle(isSelected ? Color.accentColor : Color.primary.opacity(0.8))
+            Text(title)
+                .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                .padding(.horizontal, 9)
+                .foregroundStyle(isSelected ? Color.accentColor : Color.primary.opacity(0.85))
             .frame(height: 28)
             .background(isSelected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 7))
             .overlay {
@@ -378,7 +369,7 @@ struct FloatingHUDView: View {
     private func sectionHeader(_ title: String, isFirst: Bool) -> some View {
         Text(title.uppercased())
             .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hudSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
             .padding(.top, isFirst ? 2 : 10)
@@ -388,31 +379,7 @@ struct FloatingHUDView: View {
 
     private var footer: some View {
         HStack(spacing: 14) {
-            if editingItemId != nil {
-                keyHint("⌘↵", "Paste edited")
-                keyHint("⌘S", "Save")
-                keyHint("esc", "Cancel")
-            } else if isShowingQuickLook {
-                keyHint("esc", "Back")
-            } else if !stackIds.isEmpty {
-                keyHint("↵", "Start paste stack")
-                keyHint("⌘-click", "Add or remove")
-                keyHint("esc", "Clear")
-            } else {
-                keyHint("↵", "Paste")
-                if selectedItem?.hasRichText == true {
-                    keyHint("⇧↵", "Plain text")
-                }
-                keyHint("space", "Preview")
-                if !manager.showingSnippets {
-                    keyHint("⌘P", selectedItem?.isPinned == true ? "Unpin" : "Pin")
-                }
-                if selectedItem != nil && items.count > 1 && !manager.showingSnippets {
-                    keyHint("⌘-click", "Stack")
-                }
-            }
-
-            Spacer(minLength: 8)
+            KeyHintRow(hints: footerHints)
 
             if editingItemId != nil {
                 Button("Save") { saveEdit() }
@@ -435,20 +402,30 @@ struct FloatingHUDView: View {
                     .frame(height: 26)
             }
             .buttonStyle(.borderedProminent)
+            .fixedSize()
             .disabled(selectedItem == nil)
             .help("Paste selected item (Return) · Shift-Return pastes as plain text")
         }
         .font(.system(size: 12, weight: .medium))
     }
 
-    private func keyHint(_ key: String, _ title: String) -> some View {
-        HStack(spacing: 5) {
-            KeyHint(key: key)
-            Text(title)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+    /// Most useful first: the last ones are dropped if they don't fit.
+    private var footerHints: [(key: String, title: String)] {
+        if editingItemId != nil {
+            return [("⌘↵", "Paste edited"), ("⌘S", "Save"), ("esc", "Cancel")]
         }
-        .accessibilityElement(children: .combine)
+        if isShowingQuickLook { return [("↵", "Paste"), ("esc", "Back")] }
+        if !stackIds.isEmpty {
+            return [("↵", "Start"), ("⌘ click", "Add or remove"), ("esc", "Clear")]
+        }
+        guard let item = selectedItem else { return [("esc", "Close")] }
+        var hints: [(key: String, title: String)] = [("↵", "Paste"), ("space", "Preview")]
+        if !manager.showingSnippets {
+            hints.append(("⌘P", item.isPinned ? "Unpin" : "Pin"))
+            if items.count > 1 { hints.append(("⌘ click", "Stack")) }
+        }
+        if item.hasRichText { hints.append(("⇧↵", "Plain text")) }
+        return hints
     }
 
     private func previewPane(for item: ClipboardItem) -> some View {
@@ -997,7 +974,7 @@ struct HUDItemRow: View {
                         }
                     }
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hudSecondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
