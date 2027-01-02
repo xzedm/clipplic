@@ -3,6 +3,21 @@
     <channel>
         <title>clipplic</title>
         <item>
+            <title>1.6</title>
+            <pubDate>Sat, 02 Jan 2027 14:57:29 +0500</pubDate>
+            <sparkle:version>7</sparkle:version>
+            <sparkle:shortVersionString>1.6</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.5</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## What's New in 1.6
+
+- **Password generator:** press ⌘G in the clipboard window, click the key button, or choose Generate Password… in the menu bar.
+- **Random or words:** pick the length, numbers, symbols and whether to avoid look-alike characters, or make an easy-to-type word password.
+- **Private by design:** generated passwords never enter your history, stay on this Mac, and leave the clipboard after 60 seconds.
+- **Copy & Open Passwords** copies the password and opens Apple Passwords, so you can save it there.
+]]></description>
+            <enclosure url="https://github.com/xzedm/clipplic/releases/download/v1.6/Clipplic-1.6.dmg" length="7532849" type="application/octet-stream" sparkle:edSignature="cz5+YTeWui5G3IaTwd4d0eoSKBI1hSGiZm8FFSQa5fj9KQm+XJxjGsZWl2oFI9NS7tC3uBTAy1pONAGbUlI4Dg=="/>
+        </item>
+        <item>
             <title>1.5</title>
             <pubDate>Mon, 07 Dec 2026 11:57:14 +0500</pubDate>
             <sparkle:version>6</sparkle:version>
