@@ -39,7 +39,7 @@ struct PasswordGeneratorView: View {
             Button { model.dismiss() } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hudSecondary)
                     .frame(width: 32, height: 32)
                     .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 7))
             }
@@ -89,7 +89,7 @@ struct PasswordGeneratorView: View {
                     .frame(width: 7, height: 7)
                 Text("\(strength.rawValue) · about \(Int(bits)) bits")
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hudSecondary)
             }
             .accessibilityElement(children: .combine)
         }
@@ -131,7 +131,7 @@ struct PasswordGeneratorView: View {
         HStack(spacing: 12) {
             Text("Clipplic doesn’t save passwords. Keep this one in your password manager.")
                 .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hudSecondary)
             Spacer(minLength: 0)
             if PasswordGeneratorModel.passwordsAppURL != nil {
                 Button("Copy & Open Passwords") { model.copyAndOpenPasswords() }
@@ -163,12 +163,9 @@ struct PasswordGeneratorView: View {
             if model.didCopy {
                 Label("Copied · leaves the clipboard in \(SecretClipboard.lifetimeSeconds) s", systemImage: "checkmark.circle.fill")
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hudSecondary)
             } else {
-                hint("↵", "Paste")
-                hint("⌘C", "Copy")
-                hint("⌘R", "New")
-                hint("esc", "Back")
+                KeyHintRow(hints: [("↵", "Paste"), ("⌘C", "Copy"), ("⌘R", "New"), ("esc", "Back")])
             }
             Spacer(minLength: 8)
             Button("Copy") { model.copy() }
@@ -183,15 +180,5 @@ struct PasswordGeneratorView: View {
             .help("Paste into the app you were using (Return)")
         }
         .font(.system(size: 12, weight: .medium))
-    }
-
-    private func hint(_ key: String, _ title: String) -> some View {
-        HStack(spacing: 5) {
-            KeyHint(key: key)
-            Text(title)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .combine)
     }
 }
