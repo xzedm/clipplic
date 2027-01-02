@@ -3,6 +3,20 @@
     <channel>
         <title>clipplic</title>
         <item>
+            <title>1.6.1</title>
+            <pubDate>Sat, 02 Jan 2027 20:12:08 +0500</pubDate>
+            <sparkle:version>8</sparkle:version>
+            <sparkle:shortVersionString>1.6.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.5</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## What's New in 1.6.1
+
+- **Filters show their names again** instead of only icons.
+- **Nothing is cut off in the bottom bar:** the Paste button and shortcut hints always fit.
+- **Easier to read on Glass:** a stronger background tint and brighter small text.
+]]></description>
+            <enclosure url="https://github.com/xzedm/clipplic/releases/download/v1.6.1/Clipplic-1.6.1.dmg" length="7527563" type="application/octet-stream" sparkle:edSignature="B38mnw7BeW8MyQf2wizULIkAd1X8GfMWlwnGDmh+nwaeTR/j4Ri1ba3cs41hlauESquDX1uCPMSyL7Y75OjsBQ=="/>
+        </item>
+        <item>
             <title>1.6</title>
             <pubDate>Sat, 02 Jan 2027 14:57:29 +0500</pubDate>
             <sparkle:version>7</sparkle:version>
@@ -37,22 +51,6 @@
 - **Fixed:** Clipplic no longer freezes at launch while macOS asks for Desktop access.
 ]]></description>
             <enclosure url="https://github.com/xzedm/clipplic/releases/download/v1.5/Clipplic-1.5.dmg" length="7355667" type="application/octet-stream" sparkle:edSignature="FHqjZabC0SW/gUgq3QbJS+rjz3KlR4t7J2NO6afPAXCfuo0z4W1vzO+A7QTt/tD3cQjjH6RIpDQcCl9ZmCePAA=="/>
-        </item>
-        <item>
-            <title>1.4</title>
-            <pubDate>Sun, 22 Nov 2026 21:18:09 +0500</pubDate>
-            <sparkle:version>5</sparkle:version>
-            <sparkle:shortVersionString>1.4</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.5</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[## What's New in 1.4
-
-- **Pinning works as expected:** pinned items stay at the top of the HUD under their own section, and every row has a pin button.
-- **Paste as plain text:** press ⇧↵ (or use the right-click menu) to paste without fonts or colours.
-- **Smoother scrolling:** image rows use small thumbnails instead of full-size screenshots.
-- **No more hitches when saving:** history is written in the background.
-- **Automatic updates:** Clipplic now checks for new versions once a day. Use "Check for Updates…" in the menu bar menu any time.
-]]></description>
-            <enclosure url="https://github.com/xzedm/clipplic/releases/download/v1.4/Clipplic-1.4.dmg" length="6773419" type="application/octet-stream" sparkle:edSignature="L7Ci3AlxBwtW19ih6vg5oKEF/vTEQ+XxMV7LhMo8gDCveUVwAJMu3EdV83yvsL4tpJxQB6NztROPtWXpl5aPBQ=="/>
         </item>
     </channel>
 </rss>
